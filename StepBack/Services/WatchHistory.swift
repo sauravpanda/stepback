@@ -30,7 +30,9 @@ struct WatchStats: Equatable {
     /// The time it takes a view's weight in `heat` to fall by half.
     static let halfLife: TimeInterval = 14 * 24 * 3_600
 
-    var hasBeenWatched: Bool { lastWatchedAt != nil && count > 0 }
+    /// `recordView` sets `lastWatchedAt` and the first `count` together, so
+    /// a timestamp is proof of at least one counted view.
+    var hasBeenWatched: Bool { lastWatchedAt != nil }
 
     /// Whether the clip belongs in the Recently Watched row.
     var isListed: Bool {
@@ -47,7 +49,7 @@ struct WatchStats: Equatable {
 
     /// Records a meaningful view at `now`.
     mutating func recordView(at now: Date) {
-        if let lastWatchedAt, now.timeIntervalSince(lastWatchedAt) < Self.sessionGap, count > 0 {
+        if let lastWatchedAt, now.timeIntervalSince(lastWatchedAt) < Self.sessionGap {
             // Same session. Carry the heat forward so moving the timestamp
             // doesn't quietly undo the decay since the last real view.
             heat = heat(at: now)

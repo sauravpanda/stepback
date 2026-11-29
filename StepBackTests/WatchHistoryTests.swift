@@ -120,7 +120,7 @@ final class WatchHistoryTests: XCTestCase {
         let items = [
             item("old-favourite", viewsDaysAgo: [30, 20, 10, 9, 8], now: now),
             item("yesterday", viewsDaysAgo: [1], now: now),
-            item("today", viewsDaysAgo: [0], now: now),
+            item("today", viewsDaysAgo: [0], now: now)
         ]
         XCTAssertEqual(names(items, .recent, now: now), ["today", "yesterday", "old-favourite"])
     }
@@ -131,7 +131,7 @@ final class WatchHistoryTests: XCTestCase {
             item("twice-old", viewsDaysAgo: [40, 30], now: now),
             item("once", viewsDaysAgo: [0], now: now),
             item("five", viewsDaysAgo: [50, 40, 30, 20, 10], now: now),
-            item("twice-new", viewsDaysAgo: [3, 2], now: now),
+            item("twice-new", viewsDaysAgo: [3, 2], now: now)
         ]
         XCTAssertEqual(names(items, .mostWatched, now: now), ["five", "twice-new", "twice-old", "once"])
     }
@@ -144,7 +144,7 @@ final class WatchHistoryTests: XCTestCase {
             // Opened once, just now.
             item("one-off", viewsDaysAgo: [0], now: now),
             // Practised every few days this month.
-            item("current-routine", viewsDaysAgo: [12, 9, 6, 3, 1], now: now),
+            item("current-routine", viewsDaysAgo: [12, 9, 6, 3, 1], now: now)
         ]
         XCTAssertEqual(names(items, .smart, now: now), ["current-routine", "one-off", "stale-staple"])
         XCTAssertEqual(names(items, .mostWatched, now: now).first, "stale-staple")
