@@ -174,6 +174,19 @@ struct ListeningDrillState: Equatable {
     private(set) var score: PhraseScore?
     private(set) var oneShot: FindTheOneResult?
     private(set) var planError: String?
+    /// True once the playhead was moved by hand mid-take. The take still
+    /// shows its result, but it isn't a fair sample to keep.
+    private(set) var wasSkipped = false
+    /// Speeds the taps were made at, in hundredths so slider noise can't
+    /// split one speed into two.
+    private var tapSpeeds: Set<Int> = []
+
+    /// The one speed the whole take was tapped at. Nil when it changed
+    /// partway, because such a take compares fairly with nothing.
+    var takeSpeed: Double? {
+        guard tapSpeeds.count == 1, let only = tapSpeeds.first else { return nil }
+        return Double(only) / 100
+    }
 
     /// Back to square one, keeping nothing from the previous take.
     mutating func reset() {
@@ -201,28 +214,54 @@ struct ListeningDrillState: Equatable {
     }
 
     /// Records a tap and, when the caller has graded it, what it earned.
-    mutating func recordTap(at time: Double, feedback: TapFeedback? = nil) {
+    mutating func recordTap(at time: Double, feedback: TapFeedback? = nil, speed: Double = 1) {
         guard phase == .running else { return }
         taps.append(time)
+        noteSpeed(speed)
         lastFeedback = feedback
     }
 
-    /// Grades the collected taps against the plan's targets and ends the
-    /// take.
-    mutating func finish(toleranceSeconds: Double) {
+    /// Watches for the playhead being moved by hand during a scored take.
+    ///
+    /// Playback advances in steps of about a tenth of a second, so a big
+    /// step means a seek. Until the first tap, jumps to or from the start
+    /// point are the drill cueing itself up and don't count.
+    mutating func notePlayhead(from old: Double, to now: Double) {
         guard phase == .running, let plan else { return }
+        let step = now - old
+        guard step > 1 || step < -0.25 else { return }
+        let isCueing = min(abs(old - plan.playbackStart), abs(now - plan.playbackStart)) < 1
+        if taps.isEmpty, isCueing { return }
+        wasSkipped = true
+    }
+
+    /// Grades the collected taps against the plan's targets and ends the
+    /// take. True only for the call that ended it, so a caller saving the
+    /// result can't save it twice.
+    @discardableResult
+    mutating func finish(toleranceSeconds: Double) -> Bool {
+        guard phase == .running, let plan else { return false }
         score = PhraseGrid.score(
             taps: taps,
             phraseStarts: plan.targets,
             toleranceSeconds: toleranceSeconds
         )
         phase = .finished
+        return true
     }
 
-    mutating func answer(_ result: FindTheOneResult) {
-        guard phase == .running else { return }
+    /// Ends an open-ended take. Like `finish`, true only the first time.
+    @discardableResult
+    mutating func answer(_ result: FindTheOneResult, speed: Double = 1) -> Bool {
+        guard phase == .running else { return false }
         oneShot = result
+        noteSpeed(speed)
         phase = .finished
+        return true
+    }
+
+    private mutating func noteSpeed(_ speed: Double) {
+        tapSpeeds.insert(Int((speed * 100).rounded()))
     }
 
     /// Whether playback has run past the end of the scored window.
