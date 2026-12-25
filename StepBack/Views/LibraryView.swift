@@ -13,6 +13,7 @@ struct LibraryView: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var importState: ImportState = .idle
     @State private var importError: String?
+    @State private var section: LibrarySection = .clips
     @State private var collection: LibraryCollection = .all
     @State private var searchText = ""
     /// The clip open in the player. Swiping the video swaps it in place, so
@@ -47,9 +48,9 @@ struct LibraryView: View {
             content
                 .background(Theme.Color.background.ignoresSafeArea())
                 .navigationTitle("Library")
-                // Coming back from the player mid-search otherwise shows the
-                // title twice, small above large.
-                .navigationBarTitleDisplayMode(search.isActive ? .inline : .large)
+                // The Clips / Playlists switcher sits where the title would. A
+                // large title as well comes and goes with the section.
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(Theme.Color.background, for: .navigationBar)
                 .toolbarColorScheme(.dark, for: .navigationBar)
                 .toolbar { toolbar }
@@ -154,7 +155,9 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var content: some View {
-        if clips.isEmpty {
+        if section == .playlists {
+            PlaylistsView()
+        } else if clips.isEmpty {
             emptyState
         } else {
             VStack(spacing: 0) {
@@ -292,12 +295,17 @@ extension LibraryView {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if !isSelecting {
+            ToolbarItem(placement: .principal) {
+                LibrarySectionPicker(section: $section)
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             if isSelecting {
                 Button("Done") { exitSelectionMode() }
                     .fontWeight(.semibold)
                     .foregroundStyle(Theme.Color.accent)
-            } else if !clips.isEmpty {
+            } else if !clips.isEmpty, section == .clips {
                 HStack(spacing: 10) {
                     Button {
                         enterSelectionMode()
