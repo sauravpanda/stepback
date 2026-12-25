@@ -155,35 +155,6 @@ final class GhostCompositeTests: XCTestCase {
         XCTAssertEqual(duration, 2, accuracy: 0.05)
     }
 
-    /// The review screen plays the same composition instead of exporting it.
-    @MainActor
-    func test_preview_drawsBlendedFramesDuringPlayback() async throws {
-        let reference = try await movie("reference.mov", hasAudio: true) { _ in (0, 0) }
-        let capture = try await movie("camera.mov") { _ in (1, 1) }
-        let composite = try await GhostComposite.build(
-            reference: reference, quarterTurns: 0, capture: capture, alignment: alignment(), audio: .reference
-        )
-        let item = AVPlayerItem(asset: composite.composition)
-        item.videoComposition = composite.videoComposition(settings: GhostSettings())
-        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-        ])
-        item.add(output)
-        let player = AVPlayer(playerItem: item)
-        defer { player.replaceCurrentItem(with: nil) }
-        player.play()
-        var frame: CVPixelBuffer?
-        for _ in 0..<500 where frame == nil {
-            try await Task.sleep(for: .milliseconds(20))
-            frame = output.copyPixelBuffer(forItemTime: item.currentTime(), itemTimeForDisplay: nil)
-        }
-        let detail = "status \(item.status.rawValue), \(String(describing: item.error)), "
-            + "at \(item.currentTime().seconds), \(player.timeControlStatus.rawValue)"
-        let image = CIImage(cvPixelBuffer: try XCTUnwrap(frame, detail))
-        let drawn = try XCTUnwrap(CIContext().createCGImage(image, from: image.extent))
-        XCTAssertEqual(try GhostTestMovie.level(in: drawn, point: centreLeft), 0.5, accuracy: 0.1)
-    }
-
     func test_cancelledExport_leavesNoFile() async throws {
         let reference = try await movie("reference.mov") { _ in (0, 0) }
         let capture = try await movie("camera.mov") { _ in (1, 1) }

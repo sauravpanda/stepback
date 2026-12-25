@@ -65,6 +65,9 @@ final class GhostRecordingSession: ObservableObject {
     let source: GhostCaptureSource
     let referencePlayer: GhostReferencePlaying
     let previewPlayer = AVPlayer()
+    /// Set when the blend can't be played live: one blended frame to judge
+    /// opacity and mirroring by. Saving is unaffected.
+    @Published private(set) var previewStill: UIImage?
     private(set) var alignment: GhostAlignment?
 
     private let storage: GhostStorage
@@ -75,6 +78,8 @@ final class GhostRecordingSession: ObservableObject {
     private var take: GhostStorage.Take?
     private var capture: GhostCapture?
     private var preview: GhostComposite?
+    private var previewFailure: AnyCancellable?
+    private var stillTask: Task<Void, Never>?
     private var stopReason: StopReason?
     private var work: Task<Void, Never>?
     private var isClosed = false
@@ -293,16 +298,6 @@ final class GhostRecordingSession: ObservableObject {
         }
     }
 
-    private var earlyStopNotice: GhostNotice? {
-        switch stopReason {
-        case nil, .user, .closed: nil
-        case .interrupted: GhostNotice(text: "Recording stopped early because it was interrupted. The part before that is kept.")
-        case .cameraFailed: GhostNotice(text: "The camera stopped early. The part before that is kept.")
-        case .referencePaused: GhostNotice(text: "The clip paused, so recording stopped. The part before that is kept.")
-        case .lowSpace: GhostNotice(text: "Recording stopped because this device is almost full.")
-        }
-    }
-
     private func abandonTake() async {
         referencePlayer.stop()
         await source.cancelRecording()
@@ -312,6 +307,9 @@ final class GhostRecordingSession: ObservableObject {
     private func discardTake() {
         previewPlayer.pause()
         previewPlayer.replaceCurrentItem(with: nil)
+        previewFailure = nil
+        stillTask?.cancel()
+        previewStill = nil
         preview = nil
         capture = nil
         alignment = nil
@@ -326,6 +324,16 @@ final class GhostRecordingSession: ObservableObject {
 
 extension GhostRecordingSession {
 
+    private var earlyStopNotice: GhostNotice? {
+        switch stopReason {
+        case nil, .user, .closed: nil
+        case .interrupted: GhostNotice(text: "Recording stopped early because it was interrupted. The part before that is kept.")
+        case .cameraFailed: GhostNotice(text: "The camera stopped early. The part before that is kept.")
+        case .referencePaused: GhostNotice(text: "The clip paused, so recording stopped. The part before that is kept.")
+        case .lowSpace: GhostNotice(text: "Recording stopped because this device is almost full.")
+        }
+    }
+
     func update(_ change: (inout GhostSettings) -> Void) {
         guard phase != .exporting else { return }
         var updated = settings
@@ -335,7 +343,11 @@ extension GhostRecordingSession {
         // The saved video no longer matches what's on screen.
         if phase == .saved { phase = .review }
         previewPlayer.isMuted = updated.audio == .silent
-        previewPlayer.currentItem?.videoComposition = preview?.videoComposition(settings: updated)
+        if previewStill == nil {
+            previewPlayer.currentItem?.videoComposition = preview?.videoComposition(settings: updated)
+        } else {
+            showStill()
+        }
     }
 
     func save() {
@@ -370,8 +382,29 @@ extension GhostRecordingSession {
         preview = composite
         let item = AVPlayerItem(asset: composite.composition)
         item.videoComposition = composite.videoComposition(settings: settings)
+        // The iOS 27.0 simulator can't play any video composition, Apple's
+        // own compositor included (-12784), though it renders and exports them.
+        previewFailure = item.publisher(for: \.status)
+            .filter { $0 == .failed }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.showStill() }
         previewPlayer.replaceCurrentItem(with: item)
         previewPlayer.isMuted = settings.audio == .silent
+    }
+
+    /// Renders the middle of the take with the current settings. A newer
+    /// call replaces one still rendering, so a dragged slider keeps up.
+    private func showStill() {
+        guard let preview else { return }
+        previewPlayer.pause()
+        let generator = AVAssetImageGenerator(asset: preview.composition)
+        generator.videoComposition = preview.videoComposition(settings: settings)
+        let middle = CMTimeMultiplyByRatio(preview.composition.duration, multiplier: 1, divisor: 2)
+        stillTask?.cancel()
+        stillTask = Task { [weak self] in
+            guard let image = try? await generator.image(at: middle).image, !Task.isCancelled else { return }
+            self?.previewStill = UIImage(cgImage: image)
+        }
     }
 
     private func runSave() async {

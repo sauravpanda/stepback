@@ -19,7 +19,7 @@ private struct GhostRecordingEntry: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .topTrailing) {
-                Button("Record yourself over this clip", systemImage: "person.crop.rectangle.badge.plus", action: open)
+                Button("Record yourself over this clip", systemImage: "video.badge.plus", action: open)
                     .labelStyle(.iconOnly)
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Theme.Color.textPrimary)

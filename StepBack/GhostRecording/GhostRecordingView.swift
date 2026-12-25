@@ -90,7 +90,11 @@ struct GhostRecordingView: View {
         case .ready, .countdown, .recording, .finishing:
             GhostLiveStage(session: session)
         case .review, .exporting, .saved:
-            GhostReviewStage(player: session.previewPlayer, isEnabled: session.phase != .exporting)
+            if let still = session.previewStill {
+                GhostStillStage(image: still)
+            } else {
+                GhostReviewStage(player: session.previewPlayer, isEnabled: session.phase != .exporting)
+            }
         }
     }
 
@@ -231,6 +235,29 @@ private struct GhostReviewStage: View {
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             player.play()
         }
+    }
+}
+
+private struct GhostStillStage: View {
+    let image: UIImage
+
+    var body: some View {
+        Image(uiImage: image)
+            .resizable()
+            .scaledToFit()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
+            .overlay(alignment: .top) {
+                Text("Live preview isn't available. Saving still works.")
+                    .font(Theme.Font.caption)
+                    .foregroundStyle(Theme.Color.textPrimary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color.black.opacity(0.6), in: Capsule())
+                    .padding(.top, 10)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Still of your recording over the clip")
     }
 }
 

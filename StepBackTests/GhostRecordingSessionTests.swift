@@ -44,7 +44,7 @@ final class GhostRecordingSessionTests: XCTestCase {
         return (reference, camera)
     }
 
-    override class func tearDown() {
+    override static func tearDown() {
         MainActor.assumeIsolated {
             if let folder = cachedMovies?.reference.deletingLastPathComponent() {
                 try? FileManager.default.removeItem(at: folder)
@@ -133,6 +133,26 @@ final class GhostRecordingSessionTests: XCTestCase {
         XCTAssertEqual(alignment.referenceStart.seconds, 0, accuracy: 0.001)
     }
 
+    /// Whether the blend can be *played* depends on the system (the iOS 27.0
+    /// simulator can't), so accept either, but never a silent black screen.
+    func test_review_playsTheBlendOrShowsAStill() async throws {
+        let session = try await makeSession()
+        try await recordToReview(session)
+        let item = try XCTUnwrap(session.previewPlayer.currentItem)
+        for _ in 0..<2_000 where item.status != .readyToPlay && session.previewStill == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        if item.status == .readyToPlay { return XCTAssertNil(session.previewStill) }
+        // Black clip, white camera: the still is as bright as the opacity.
+        let centre = CGPoint(x: 0.4, y: 0.5)
+        let first = try XCTUnwrap(session.previewStill)
+        XCTAssertEqual(try GhostTestMovie.level(in: XCTUnwrap(first.cgImage), point: centre), 0.5, accuracy: 0.1)
+        session.update { $0.setOpacity(0.7) }
+        for _ in 0..<2_000 where session.previewStill === first { try await Task.sleep(for: .milliseconds(10)) }
+        let second = try XCTUnwrap(session.previewStill?.cgImage)
+        XCTAssertEqual(try GhostTestMovie.level(in: second, point: centre), 0.7, accuracy: 0.1)
+    }
+
     func test_silentExport_hasNoAudioTrack() async throws {
         let session = try await makeSession()
         try await recordToReview(session)
@@ -210,8 +230,11 @@ final class GhostRecordingSessionTests: XCTestCase {
         XCTAssertNil(source.recordingURL)
         XCTAssertEqual(leftoverFiles, [])
     }
+}
 
-    // MARK: - During recording
+// MARK: - During recording
+
+extension GhostRecordingSessionTests {
 
     func test_interruption_keepsWhatWasRecorded() async throws {
         let session = try await makeSession()
