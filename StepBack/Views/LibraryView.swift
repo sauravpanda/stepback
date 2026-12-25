@@ -48,9 +48,9 @@ struct LibraryView: View {
             content
                 .background(Theme.Color.background.ignoresSafeArea())
                 .navigationTitle("Library")
-                // Coming back from the player mid-search otherwise shows the
-                // title twice, small above large.
-                .navigationBarTitleDisplayMode(search.isActive ? .inline : .large)
+                // The Clips / Playlists switcher sits where the title would. A
+                // large title as well comes and goes with the section.
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(Theme.Color.background, for: .navigationBar)
                 .toolbarColorScheme(.dark, for: .navigationBar)
                 .toolbar { toolbar }

@@ -111,6 +111,7 @@ struct PlaylistsView: View {
             Button("Delete") { deleting = playlist }
                 .tint(.red)
             Button("Rename") { startRenaming(playlist) }
+                .tint(Theme.Color.surfaceElevated)
         }
         .contextMenu {
             Button("Rename", systemImage: "pencil") { startRenaming(playlist) }
