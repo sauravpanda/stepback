@@ -440,11 +440,14 @@ extension LibraryView {
             ? try? await originalImporter.importCopy(of: urlAsset)
             : nil
 
+        let clipID = UUID()
+        let unsavedThumbnail = await ThumbnailStore.shared.save(thumbnail, for: clipID)
         let clip = DanceClip(
+            id: clipID,
             title: title,
             assetIdentifier: identifier,
             dateAdded: creationDate,
-            thumbnailData: thumbnail,
+            thumbnailData: unsavedThumbnail,
             durationSeconds: duration.isFinite ? duration : 0
         )
         clip.originalFileName = originalFileName
@@ -507,9 +510,10 @@ extension LibraryView {
         deleteConfirmation = nil
     }
 
-    /// Removes the sandboxed original + trim files for a clip. Safe to call
-    /// for legacy clips that have neither — both branches no-op when nil.
+    /// Removes the sandboxed original, trim and thumbnail files for a clip.
+    /// Safe to call for clips that have none of them.
     private func cleanupSandboxFiles(for clip: DanceClip) {
+        ThumbnailStore.shared.delete(for: clip.id)
         if let name = clip.originalFileName {
             OriginalStorage.deleteIfExists(name: name)
         }
