@@ -80,7 +80,9 @@ final class GhostRecordingSessionTests: XCTestCase {
         line: UInt = #line,
         until condition: (GhostRecordingSession.Phase) -> Bool
     ) async throws {
-        for _ in 0..<2_000 {
+        // Generous, because an export on a busy machine can take a minute.
+        let deadline = ContinuousClock.now + .seconds(120)
+        while ContinuousClock.now < deadline {
             if condition(session.phase) { return }
             try await Task.sleep(for: .milliseconds(10))
         }
