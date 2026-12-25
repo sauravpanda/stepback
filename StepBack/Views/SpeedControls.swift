@@ -114,7 +114,9 @@ struct SpeedMenuButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Practice speed: \(SpeedFormatter.precise(selected))")
-        .popover(isPresented: $isPresented) {
+        // Arrow on the popover's bottom edge, so it opens above the button
+        // and leaves the transport row clear.
+        .popover(isPresented: $isPresented, attachmentAnchor: .point(.top), arrowEdge: .bottom) {
             SpeedPills(selected: selected, onSelect: onSelect)
                 .padding(16)
                 .frame(idealWidth: 340)
