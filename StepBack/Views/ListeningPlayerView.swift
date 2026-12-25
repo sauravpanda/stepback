@@ -39,6 +39,8 @@ struct ListeningPlayerView: View {
     @State private var exercise: ListeningExercise = .tapTheBeat
     @State private var run = ListeningDrillState()
     @State private var revealPhrases: Int = 2
+    /// The history row for the take on screen, once it has been kept.
+    @State private var savedTake: DrillTake?
 
     init(clip: DanceClip) {
         self.clip = clip
@@ -89,6 +91,7 @@ struct ListeningPlayerView: View {
                         onStart: startDrill,
                         onTap: recordDrillTap
                     )
+                    DrillTakeFooter(run: run, take: savedTake)
                 }
                 if let error = vm.loadError ?? vm.analysisError {
                     Text(error)
@@ -117,10 +120,11 @@ struct ListeningPlayerView: View {
             MetronomeMixer.discardClickTrack(at: clickTrackURL)
             clickTrackURL = nil
         }
-        .onChange(of: vm.currentTime) { _, now in
+        .onChange(of: vm.currentTime) { old, now in
+            run.notePlayhead(from: old, to: now)
             guard run.hasRunOut(at: now) else { return }
             vm.pause()
-            run.finish(toleranceSeconds: tolerance)
+            if run.finish(toleranceSeconds: tolerance) { saveTake() }
         }
     }
 
@@ -543,7 +547,7 @@ private extension ListeningPlayerView {
                 targets: run.plan?.targets ?? [],
                 toleranceSeconds: tolerance
             )
-            run.recordTap(at: time, feedback: feedback)
+            run.recordTap(at: time, feedback: feedback, speed: vm.speed)
             DrillHaptics.play(for: feedback)
         }
     }
@@ -560,7 +564,15 @@ private extension ListeningPlayerView {
                 beatsPerMeasure: max(1, clip.beatsPerMeasure)
             )
         )
-        run.answer(result)
+        if run.answer(result, speed: vm.speed) { saveTake() }
         DrillHaptics.play(for: TapFeedback(offsetMs: result.offsetMs, isHit: result.landedOnOne))
+    }
+
+    /// Called only by the call that ended a take, so each is kept once.
+    func saveTake() {
+        savedTake = DrillTake(finished: run, exercise: exercise, clip: clip)
+        guard let savedTake else { return }
+        modelContext.insert(savedTake)
+        try? modelContext.save()
     }
 }

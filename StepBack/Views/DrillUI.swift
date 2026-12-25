@@ -202,7 +202,7 @@ struct BigTapTarget: View {
 
 /// Sign is the coaching cue: a consistent bias is a fixable habit, whereas
 /// noise around zero just means the count is loose.
-private func timingSummary(_ average: Double) -> String {
+func timingSummary(_ average: Double) -> String {
     let magnitude = Int(abs(average).rounded())
     if magnitude < 25 {
         return "Dead on — average \(magnitude)ms off."
@@ -259,15 +259,10 @@ struct BeatTapResultsCard: View {
     let score: PhraseScore
     let onRetry: () -> Void
 
-    private var buckets: BucketCounts {
-        StepTimingStats.bucketCounts(score.offsetsMs.map { StepTap(time: 0, offsetMs: $0) })
-    }
+    private var buckets: BucketCounts { score.timingBuckets }
 
-    /// Perfect and good hits over every beat that was there to catch.
     private var onBeatPercent: Int {
-        let beats = score.hits + score.misses
-        guard beats > 0 else { return 0 }
-        return Int((Double(buckets.perfect + buckets.good) / Double(beats) * 100).rounded())
+        Int((score.onBeatFraction * 100).rounded())
     }
 
     var body: some View {
