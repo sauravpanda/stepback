@@ -22,6 +22,8 @@ final class PracticePlayerViewModel: ObservableObject {
     /// The picture's oriented size, so overlays can find the letterboxed
     /// frame inside the player area. Zero until the asset has loaded.
     @Published private(set) var videoSize: CGSize = .zero
+    /// The video track's own frame rate, for the frame ruler.
+    @Published private(set) var frameRate: Double = FrameTimeline.fallbackFrameRate
 
     @Published private(set) var isAnalyzingBeats: Bool = false
     @Published var analysisError: String?
@@ -40,6 +42,9 @@ final class PracticePlayerViewModel: ObservableObject {
     private var configuredBeatTimes: [Double] = []
     private var configuredDownbeatIndices: Set<Int> = []
     private var playerItem: AVPlayerItem?
+    private var scrubSeeks = SeekCoalescer()
+    /// Set by a scrub, cleared by playback, so B can be dragged later.
+    private var loopSuspended = false
     /// The resolved source, kept so the played item can be rebuilt — e.g.
     /// re-composed with a metronome click — without resolving the Photos
     /// asset a second time. See `rebuildItem(transform:)`.
@@ -119,6 +124,7 @@ final class PracticePlayerViewModel: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        scrubSeeks.cancel()
         let clamped = max(0, min(seconds, duration))
         let time = CMTime(seconds: clamped, preferredTimescale: 600)
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
@@ -127,9 +133,9 @@ final class PracticePlayerViewModel: ObservableObject {
     }
 
     func setSpeed(_ newSpeed: Double) {
-        speed = newSpeed
+        speed = SpeedScale.snap(newSpeed)
         if isPlaying {
-            player.rate = Float(newSpeed)
+            player.rate = Float(speed)
         }
     }
 
@@ -139,6 +145,11 @@ final class PracticePlayerViewModel: ObservableObject {
     func stepBackward() { step(by: -1) }
 
     private func step(by count: Int) {
+        if scrubSeeks.isBusy {
+            // The player is still on its way to the scrubbed frame.
+            scrub(to: currentTime + Double(count) / frameRate)
+            return
+        }
         if isPlaying {
             player.pause()
             isPlaying = false
@@ -320,9 +331,11 @@ final class PracticePlayerViewModel: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let seconds = time.seconds
-                if seconds.isFinite {
+                // Mid-scrub the player trails the finger; its time is stale.
+                if seconds.isFinite, !self.scrubSeeks.isBusy {
                     self.currentTime = seconds
-                    if case .seek(let target) = LoopEvaluator.action(
+                    if self.player.rate > 0 { self.loopSuspended = false }
+                    if !self.loopSuspended, case .seek(let target) = LoopEvaluator.action(
                         currentTime: seconds,
                         loopStart: self.loopStart,
                         loopEnd: self.loopEnd
@@ -333,29 +346,6 @@ final class PracticePlayerViewModel: ObservableObject {
                 self.isPlaying = self.player.rate > 0
             }
         }
-    }
-}
-
-// MARK: - Pure loop logic (testable without AVPlayer)
-
-enum LoopEvaluator {
-    enum Action: Equatable {
-        case none
-        case seek(to: Double)
-    }
-
-    static func action(
-        currentTime: Double,
-        loopStart: Double?,
-        loopEnd: Double?
-    ) -> Action {
-        guard let start = loopStart, let end = loopEnd, end > start else {
-            return .none
-        }
-        if currentTime >= end {
-            return .seek(to: start)
-        }
-        return .none
     }
 }
 
@@ -377,6 +367,30 @@ extension PracticePlayerViewModel {
         let seconds = player.currentTime().seconds
         guard seconds.isFinite else { return currentTime }
         return max(0, min(seconds, duration))
+    }
+}
+
+// MARK: - Frame scrubbing
+
+extension PracticePlayerViewModel {
+
+    /// Moves the playhead live under a drag, and leaves playback paused: the
+    /// point is to land on a frame and mark it. See `SeekCoalescer`.
+    func scrub(to seconds: Double) {
+        guard isReady else { return }
+        if isPlaying { pause() }
+        loopSuspended = true
+        currentTime = max(0, min(seconds, duration))
+        if let request = scrubSeeks.request(currentTime) { perform(request) }
+    }
+
+    private func perform(_ request: SeekCoalescer.Request) {
+        let time = CMTime(seconds: request.time, preferredTimescale: 600)
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                if let self, let next = self.scrubSeeks.finished(request) { self.perform(next) }
+            }
+        }
     }
 }
 
@@ -504,6 +518,7 @@ extension PracticePlayerViewModel {
     func reloadAsset(localFileURL: URL?) async {
         self.localFileURL = localFileURL
         pause()
+        scrubSeeks.cancel()
         loopStart = nil
         loopEnd = nil
         activeSegmentID = nil
@@ -539,6 +554,7 @@ extension PracticePlayerViewModel {
                let natural = try? await track.load(.naturalSize),
                let transform = try? await track.load(.preferredTransform) {
                 videoSize = VideoFrame.orientedSize(naturalSize: natural, preferredTransform: transform)
+                frameRate = FrameTimeline.usableFrameRate((try? await track.load(.nominalFrameRate)).map(Double.init))
             }
             let item = AVPlayerItem(asset: urlAsset)
             item.audioTimePitchAlgorithm = .timeDomain

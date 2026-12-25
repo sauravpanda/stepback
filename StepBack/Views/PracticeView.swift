@@ -500,15 +500,7 @@ extension PracticeView {
                     onReset: vm.clearStepTaps
                 )
             }
-            PlayerScrubber(
-                currentTime: vm.currentTime,
-                duration: vm.duration,
-                loopStart: vm.loopStart,
-                loopEnd: vm.loopEnd,
-                beatTimes: clip.beatTimes,
-                downbeatIndices: downbeats,
-                onSeek: vm.seek(to:)
-            )
+            PracticeScrubber(vm: vm, beatTimes: clip.beatTimes, downbeatIndices: downbeats)
             HStack {
                 Text(SpeedFormatter.timestamp(vm.currentTime))
                     .font(Theme.Font.timestamp)

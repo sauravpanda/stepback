@@ -11,7 +11,9 @@ extension PracticeView {
     /// rendered on the scrubber, and the Trim/Save Pattern action row above
     /// confirms the action visually when the user does something with A/B.
     var transportRow: some View {
-        HStack(spacing: 14) {
+        // Gaps come from the spacers alone: with A/B set, everything here
+        // only just fits a 375pt phone.
+        HStack(spacing: 0) {
             HStack(spacing: 6) {
                 LoopButton(
                     label: "A",
@@ -40,7 +42,7 @@ extension PracticeView {
                 }
             }
             Spacer(minLength: 8)
-            HStack(spacing: 18) {
+            HStack(spacing: 12) {
                 FrameStepButton(systemName: "backward.frame.fill") {
                     vm.stepBackward()
                 }
