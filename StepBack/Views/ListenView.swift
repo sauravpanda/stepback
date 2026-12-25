@@ -18,6 +18,15 @@ struct ListenView: View {
                 .navigationTitle("Listen")
                 .toolbarBackground(Theme.Color.background, for: .navigationBar)
                 .toolbarColorScheme(.dark, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink {
+                            DrillHistoryView()
+                        } label: {
+                            Label("Progress", systemImage: "chart.line.uptrend.xyaxis")
+                        }
+                    }
+                }
                 .navigationDestination(for: DanceClip.self) { clip in
                     ListeningPlayerView(clip: clip)
                 }
