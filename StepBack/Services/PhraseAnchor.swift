@@ -72,21 +72,20 @@ enum PhraseAnchor {
         var best: Int {
             scores.indices.max { scores[$0] < scores[$1] } ?? 0
         }
+    }
 
-        /// 0 when the top candidates tie, 1 when the winner has all the
-        /// evidence. Not stored anywhere yet; here for the day the UI
-        /// wants to say "not sure about this one".
-        var confidence: Double {
-            let sorted = scores.sorted(by: >)
-            guard let top = sorted.first, top > 0 else { return 0 }
-            let runnerUp = sorted.count > 1 ? sorted[1] : 0
-            return (top - runnerUp) / top
-        }
+    /// Where to count from, and how far to believe it.
+    struct Placement: Equatable {
+        /// Index into the beat grid.
+        let beatIndex: Int
+        /// 0...1; see `PhraseConfidence.score`. Zero when the clip is too
+        /// short to hold a phrase, so there was nothing to judge.
+        let confidence: Double
     }
 
     // MARK: - Estimate
 
-    /// Index into `beatTimes` of the beat to anchor the count on: the
+    /// The beat to anchor the count on, scored for trustworthiness: the
     /// earliest beat that is a bar line, an 8-count start *and* a phrase
     /// start, as best the evidence can tell.
     ///
@@ -95,7 +94,7 @@ enum PhraseAnchor {
     /// because kick alone cannot separate the 1 from the 3 when the kick
     /// plays on both. Falls back to the coarser level whenever the clip is
     /// too short to vote at the finer one.
-    static func estimate(
+    static func locate(
         beatTimes: [Double],
         measureScores: [Double],
         beatsPerMeasure: Int,
@@ -103,7 +102,7 @@ enum PhraseAnchor {
         hopSeconds: Double,
         countLength: Int = countLength,
         phraseLength: Int = phraseLength
-    ) -> Int? {
+    ) -> Placement? {
         guard beatsPerMeasure > 0,
               measureScores.count == beatsPerMeasure,
               beatTimes.count >= beatsPerMeasure else {
@@ -116,7 +115,9 @@ enum PhraseAnchor {
         let combined = zip(normalised(measureScores), normalised(measureVote.scores)).map(+)
         var anchor = combined.indices.max { combined[$0] < combined[$1] } ?? 0
 
-        guard countLength % beatsPerMeasure == 0, beatTimes.count >= countLength else { return anchor }
+        guard countLength % beatsPerMeasure == 0, beatTimes.count >= countLength else {
+            return Placement(beatIndex: anchor, confidence: 0)
+        }
         let eightVote = vote(
             peaks: changes,
             base: anchor,
@@ -126,7 +127,9 @@ enum PhraseAnchor {
         )
         anchor += eightVote.best * beatsPerMeasure
 
-        guard phraseLength % countLength == 0, beatTimes.count >= phraseLength else { return anchor }
+        guard phraseLength % countLength == 0, beatTimes.count >= phraseLength else {
+            return Placement(beatIndex: anchor, confidence: 0)
+        }
         let phraseVote = vote(
             peaks: changes,
             base: anchor,
@@ -134,7 +137,11 @@ enum PhraseAnchor {
             candidates: phraseLength / countLength,
             stride: phraseLength
         )
-        return anchor + phraseVote.best * countLength
+        anchor += phraseVote.best * countLength
+        return Placement(
+            beatIndex: anchor,
+            confidence: PhraseConfidence.score(peaks: changes, anchor: anchor, phraseLength: phraseLength)
+        )
     }
 
     // MARK: - Features
