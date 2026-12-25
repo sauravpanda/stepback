@@ -54,6 +54,7 @@ struct StepBackApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .task { await ThumbnailMigration.run(in: container.mainContext) }
         }
         .modelContainer(container)
     }
