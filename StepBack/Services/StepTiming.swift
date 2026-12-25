@@ -17,13 +17,16 @@ enum StepRating: Equatable {
     case good
     case off
 
+    /// Where "good" ends and "off" begins.
+    static let goodLimitMs = 120.0
+
     /// Buckets by absolute offset from the nearest beat:
     /// `<50ms` perfect, `<120ms` good, otherwise off.
     init(offsetMs: Double) {
         let magnitude = abs(offsetMs)
         if magnitude < 50 {
             self = .perfect
-        } else if magnitude < 120 {
+        } else if magnitude < Self.goodLimitMs {
             self = .good
         } else {
             self = .off
