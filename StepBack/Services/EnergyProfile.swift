@@ -80,13 +80,20 @@ struct EnergyProfile: Codable, Equatable {
 
     // MARK: - Drawing
 
-    /// The profile resampled to `count` bars. Loudness is averaged; change
-    /// keeps its peak, so a phrase change can't be averaged out of sight.
-    func bars(_ count: Int) -> [Bar] {
-        guard count > 0, !energy.isEmpty, energy.count == change.count else { return [] }
+    /// The profile resampled to `count` bars spanning `duration` seconds.
+    /// Loudness is averaged; change keeps its peak, so a phrase change can't
+    /// be averaged out of sight.
+    ///
+    /// Bars are placed by time, not by stretching the profile to fit: a
+    /// video often outlasts its sound, and a stretched strip would slide
+    /// steadily out of line with the phrase marks. Past the end is silence.
+    func bars(_ count: Int, duration: Double) -> [Bar] {
+        guard count > 0, duration > 0, !energy.isEmpty, energy.count == change.count else { return [] }
+        let slotsPerBar = duration / Self.slotSeconds / Double(count)
         return (0..<count).map { bar in
-            let lower = min(energy.count - 1, bar * energy.count / count)
-            let upper = min(energy.count, max(lower + 1, (bar + 1) * energy.count / count))
+            let lower = Int(Double(bar) * slotsPerBar)
+            guard lower < energy.count else { return Bar(energy: 0, change: 0) }
+            let upper = min(energy.count, max(lower + 1, Int(Double(bar + 1) * slotsPerBar)))
             let slice = energy[lower..<upper]
             return Bar(
                 energy: slice.reduce(0, +) / Float(slice.count),

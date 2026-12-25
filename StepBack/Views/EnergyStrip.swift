@@ -5,13 +5,15 @@ import SwiftUI
 /// sit on lit bars when the grid is right.
 struct EnergyStrip: View {
     let profile: EnergyProfile
+    /// The length of the timeline the strip sits behind.
+    let duration: Double
 
     private static let barPitch: CGFloat = 4
     private static let barWidth: CGFloat = 2.5
 
     var body: some View {
         Canvas { context, size in
-            let bars = profile.bars(Int(size.width / Self.barPitch))
+            let bars = profile.bars(Int(size.width / Self.barPitch), duration: duration)
             let pitch = size.width / CGFloat(max(1, bars.count))
             for (index, bar) in bars.enumerated() {
                 let height = max(3, size.height * CGFloat(0.15 + 0.85 * bar.energy))

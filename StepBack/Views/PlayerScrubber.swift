@@ -25,7 +25,7 @@ struct PlayerScrubber: View {
             let progress = dragProgress ?? (duration > 0 ? min(1, currentTime / duration) : 0)
             ZStack(alignment: .leading) {
                 if let energyProfile {
-                    EnergyStrip(profile: energyProfile)
+                    EnergyStrip(profile: energyProfile, duration: duration)
                 }
                 Capsule()
                     .fill(Theme.Color.surfaceElevated)

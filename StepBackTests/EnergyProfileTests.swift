@@ -45,19 +45,30 @@ final class EnergyProfileTests: XCTestCase {
     func testNoAudioGivesAnEmptyProfile() {
         let profile = EnergyProfile.compute(samples: [], sampleRate: rate)
         XCTAssertEqual(profile, EnergyProfile(energy: [], change: []))
-        XCTAssertEqual(profile.bars(10), [])
+        XCTAssertEqual(profile.bars(10, duration: 5), [])
     }
 
     // MARK: - Bars
 
     func testBarsAverageEnergyButKeepTheBiggestChange() {
         let profile = EnergyProfile(energy: [0, 1, 0.5, 0.5], change: [0, 0.9, 0, 0])
-        XCTAssertEqual(profile.bars(2), [.init(energy: 0.5, change: 0.9), .init(energy: 0.5, change: 0)])
+        XCTAssertEqual(profile.bars(2, duration: 2), [.init(energy: 0.5, change: 0.9), .init(energy: 0.5, change: 0)])
     }
 
     func testBarsStretchAShortProfile() {
-        let bars = EnergyProfile(energy: [0, 1], change: [0, 0]).bars(4)
+        let bars = EnergyProfile(energy: [0, 1], change: [0, 0]).bars(4, duration: 1)
         XCTAssertEqual(bars.map(\.energy), [0, 0, 1, 1])
+    }
+
+    func testBarsKeepTimeWhenTheVideoOutlastsTheSound() {
+        // Ten seconds of sound with a change at 5 s, under a 20 s video: the
+        // change belongs a quarter of the way along, not halfway.
+        var change = [Float](repeating: 0, count: 20)
+        change[10] = 1
+        let profile = EnergyProfile(energy: [Float](repeating: 0.5, count: 20), change: change)
+        let bars = profile.bars(40, duration: 20)
+        XCTAssertEqual(bars.firstIndex { $0.change > 0 }, 10)
+        XCTAssertTrue(bars[20...].allSatisfy { $0 == .init(energy: 0, change: 0) })
     }
 
     // MARK: - Cache
