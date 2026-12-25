@@ -13,6 +13,7 @@ struct LibraryView: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var importState: ImportState = .idle
     @State private var importError: String?
+    @State private var section: LibrarySection = .clips
     @State private var collection: LibraryCollection = .all
     @State private var searchText = ""
     /// The clip open in the player. Swiping the video swaps it in place, so
@@ -154,7 +155,9 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var content: some View {
-        if clips.isEmpty {
+        if section == .playlists {
+            PlaylistsView()
+        } else if clips.isEmpty {
             emptyState
         } else {
             VStack(spacing: 0) {
@@ -292,12 +295,17 @@ extension LibraryView {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if !isSelecting {
+            ToolbarItem(placement: .principal) {
+                LibrarySectionPicker(section: $section)
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             if isSelecting {
                 Button("Done") { exitSelectionMode() }
                     .fontWeight(.semibold)
                     .foregroundStyle(Theme.Color.accent)
-            } else if !clips.isEmpty {
+            } else if !clips.isEmpty, section == .clips {
                 HStack(spacing: 10) {
                     Button {
                         enterSelectionMode()
