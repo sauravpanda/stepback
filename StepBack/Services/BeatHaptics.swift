@@ -143,6 +143,12 @@ final class BeatHaptics: ObservableObject {
     /// change and seek, whoever caused it. Any timebase will do as the
     /// sender: another player's only costs a harmless reschedule, and the
     /// played item is replaced whenever the click is switched on or off.
+    ///
+    /// These are posted from the player's own threads, while it holds a lock
+    /// that reading the current time needs. Observing on the main queue
+    /// would make it wait for the main thread with that lock held, and
+    /// freeze the app if the main thread was asking for the time. So take
+    /// the notification where it lands and hop over without waiting.
     private func observeClock() {
         guard clockObservers.isEmpty else { return }
         let names = [kCMTimebaseNotification_EffectiveRateChanged, kCMTimebaseNotification_TimeJumped]
@@ -150,10 +156,9 @@ final class BeatHaptics: ObservableObject {
             NotificationCenter.default.addObserver(
                 forName: Notification.Name(name as String),
                 object: nil,
-                queue: .main
+                queue: nil
             ) { [weak self] _ in
-                // queue: .main → safe to assume MainActor.
-                MainActor.assumeIsolated { self?.reschedule() }
+                Task { @MainActor in self?.reschedule() }
             }
         }
     }

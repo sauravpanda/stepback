@@ -212,6 +212,25 @@ final class BeatHapticsTests: XCTestCase {
         XCTAssertEqual(output.pending, [])
     }
 
+    /// The player posts while holding a lock the main thread may be waiting
+    /// for, so an observer that waits for the main thread freezes the app.
+    func testClockNotificationsNeverWaitForTheMainThread() async {
+        start()
+        clock.position = PlaybackPosition(time: 0.2, rate: 0)
+        let posted = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            NotificationCenter.default.post(
+                name: Notification.Name(kCMTimebaseNotification_EffectiveRateChanged as String), object: nil
+            )
+            posted.signal()
+        }
+        // Holds the main thread, as reading the player's time would.
+        let result = MainActor.assumeIsolated { posted.wait(timeout: .now() + 5) }
+        XCTAssertEqual(result, .success)
+        let followed = await eventually { self.output.pending.isEmpty }
+        XCTAssertTrue(followed)
+    }
+
     private func eventually(_ condition: () -> Bool) async -> Bool {
         for _ in 0..<100 {
             if condition() { return true }
