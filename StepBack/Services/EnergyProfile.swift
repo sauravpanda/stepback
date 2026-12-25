@@ -28,6 +28,15 @@ struct EnergyProfile: Codable, Equatable {
     struct Bar: Equatable {
         let energy: Float
         let change: Float
+
+        /// Steps of brightness the change is drawn in.
+        static let changeLevels = 5
+
+        /// 0 for a bar that stays dark, up to `changeLevels` for the
+        /// clip's biggest change.
+        var changeLevel: Int {
+            Int((change * Float(Self.changeLevels)).rounded())
+        }
     }
 
     // MARK: - Computing

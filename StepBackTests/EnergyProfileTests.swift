@@ -71,6 +71,11 @@ final class EnergyProfileTests: XCTestCase {
         XCTAssertTrue(bars[20...].allSatisfy { $0 == .init(energy: 0, change: 0) })
     }
 
+    func testChangeLevelsSpanDarkToBrightest() {
+        let levels = [Float(0), 0.05, 0.2, 0.6, 1].map { EnergyProfile.Bar(energy: 0, change: $0).changeLevel }
+        XCTAssertEqual(levels, [0, 0, 1, 3, EnergyProfile.Bar.changeLevels])
+    }
+
     // MARK: - Cache
 
     func testCacheRoundTripsAndMissesCleanly() throws {
