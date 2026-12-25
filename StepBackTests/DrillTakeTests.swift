@@ -36,13 +36,15 @@ final class DrillTakeTests: XCTestCase {
         XCTAssertEqual(record.percent, 50)
     }
 
-    func testPhraseTakesLeadWithTheCardsAccuracy() throws {
+    func testPhraseTakesKeepWhatTheCardShowsAndWhatHistoryCompares() throws {
         var run = beatRun()
         run.recordTap(at: 4)
-        run.recordTap(at: 4.5)
+        run.recordTap(at: 5.18)
         run.finish(toleranceSeconds: 0.2)
         let take = try XCTUnwrap(DrillTake(finished: run, exercise: .phraseCatcher, clip: clip))
-        XCTAssertEqual(DrillTakeRecord(take)?.headline, run.score?.accuracy)
+        let record = try XCTUnwrap(DrillTakeRecord(take))
+        XCTAssertEqual(record.caughtFraction, run.score?.accuracy)
+        XCTAssertEqual(record.percent, 20, "one on time, of four 1s and one stray")
     }
 
     func testAFindTheOneAnswerIsNotDressedUpAsAScore() throws {
