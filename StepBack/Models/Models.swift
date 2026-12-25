@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-// These live models are the V4 schema shape (see Schema.swift). CloudKit
+// These live models, with `DrillTake`, are the V5 schema shape (see Schema.swift). CloudKit
 // sync imposes three rules on every model here: no unique constraints,
 // every attribute optional or defaulted, every relationship optional.
 // The optional relationship arrays sit behind non-optional computed

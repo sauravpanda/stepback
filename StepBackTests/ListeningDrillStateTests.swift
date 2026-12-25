@@ -224,4 +224,60 @@ final class ListeningDrillStateTests: XCTestCase {
         XCTAssertNil(state.planError)
         XCTAssertEqual(state, ListeningDrillState())
     }
+
+    // MARK: - Keeping a take once
+
+    func testFinishReportsOnlyTheCallThatEndedTheTake() {
+        var state = ListeningDrillState()
+        XCTAssertFalse(state.finish(toleranceSeconds: 0.2), "nothing was running")
+        state.begin(plan: plan)
+        XCTAssertTrue(state.finish(toleranceSeconds: 0.2))
+        XCTAssertFalse(state.finish(toleranceSeconds: 0.2))
+    }
+
+    func testAnswerReportsOnlyTheCallThatEndedTheTake() {
+        var state = ListeningDrillState()
+        let result = FindTheOneResult(offsetMs: 0, measurePosition: 1)
+        XCTAssertFalse(state.answer(result), "nothing was running")
+        state.beginOpenEnded()
+        XCTAssertTrue(state.answer(result))
+        XCTAssertFalse(state.answer(result), "a double tap must not count twice")
+    }
+
+    func testTakeSpeedIsKnownOnlyWhenEveryTapSharedIt() {
+        var state = ListeningDrillState()
+        state.begin(plan: plan)
+        XCTAssertNil(state.takeSpeed)
+        state.recordTap(at: 4, speed: 0.75)
+        state.recordTap(at: 8, speed: 0.7500001)
+        XCTAssertEqual(state.takeSpeed, 0.75)
+        state.recordTap(at: 12, speed: 1)
+        XCTAssertNil(state.takeSpeed)
+    }
+
+    func testOrdinaryPlaybackAndCueingAreNotSkips() {
+        var state = ListeningDrillState()
+        state.begin(plan: plan)
+        state.notePlayhead(from: 60, to: 0)
+        state.notePlayhead(from: 0, to: 60)
+        state.notePlayhead(from: 60, to: 0.1)
+        state.recordTap(at: 4)
+        state.notePlayhead(from: 4, to: 4.2)
+        state.notePlayhead(from: 4.2, to: 4.15)
+        XCTAssertFalse(state.wasSkipped)
+    }
+
+    func testMovingThePlayheadMidTakeIsASkip() {
+        var state = ListeningDrillState()
+        state.begin(plan: plan)
+        state.recordTap(at: 4)
+        state.notePlayhead(from: 5, to: 12)
+        XCTAssertTrue(state.wasSkipped)
+
+        state.begin(plan: plan)
+        XCTAssertFalse(state.wasSkipped, "a new take starts clean")
+        state.recordTap(at: 4)
+        state.notePlayhead(from: 5, to: 0)
+        XCTAssertTrue(state.wasSkipped)
+    }
 }
