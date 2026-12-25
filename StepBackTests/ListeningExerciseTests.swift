@@ -21,12 +21,6 @@ final class ListeningExerciseTests: XCTestCase {
         XCTAssertNotNil(ListeningExercise.tapTheBeat.lengthInPhrases)
     }
 
-    func testTapTheBeatCatchWindowIsHalfABeat() {
-        // Every tap is within half a beat of *some* beat, so nothing is a
-        // stray: the drill is about how tight you are, not whether you hit.
-        XCTAssertEqual(ListeningExercise.tapTheBeat.toleranceFraction, 0.5)
-    }
-
     func testEveryExerciseTellsYouWhatToTapOn() {
         for exercise in ListeningExercise.allCases {
             XCTAssertFalse(exercise.tapPrompt.isEmpty, "\(exercise)")
