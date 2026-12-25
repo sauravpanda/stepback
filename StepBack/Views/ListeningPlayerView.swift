@@ -42,6 +42,8 @@ struct ListeningPlayerView: View {
     @State private var revealPhrases: Int = 2
     /// The history row for the take on screen, once it has been kept.
     @State private var savedTake: DrillTake?
+    /// Loudness and sound changes, drawn behind the scrubber once computed.
+    @State private var energyProfile: EnergyProfile?
 
     init(clip: DanceClip) {
         self.clip = clip
@@ -62,6 +64,12 @@ struct ListeningPlayerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 counterBlock
+                if hasGrid, !vm.isAnalyzingBeats {
+                    PhraseConfidenceBadge(
+                        confidence: PhraseConfidence(score: clip.phraseConfidence),
+                        onRedetect: { Task { await redetectBeats() } }
+                    )
+                }
                 timeline
                 PhraseTransport(
                     isPlaying: vm.isPlaying,
@@ -194,6 +202,8 @@ struct ListeningPlayerView: View {
                 loopEnd: vm.loopEnd,
                 beatTimes: clip.beatTimes,
                 downbeatIndices: phraseIndices,
+                height: 48,
+                energyProfile: energyProfile,
                 onSeek: vm.seek
             )
             HStack {
@@ -317,11 +327,17 @@ private extension ListeningPlayerView {
     func prepare() async {
         await vm.load()
         configureBeatPulse()
-        guard !clip.hasBeatAnalysis else { return }
-        await vm.detectBeats(for: clip) {
-            try? modelContext.save()
+        // Held from before anything can swap in a click-mixed item: the
+        // strip should picture the music, not the metronome.
+        let source = vm.player.currentItem?.asset
+        if !clip.hasBeatAnalysis {
+            await vm.detectBeats(for: clip) {
+                try? modelContext.save()
+            }
+            configureBeatPulse()
         }
-        configureBeatPulse()
+        guard let source else { return }
+        energyProfile = await EnergyProfileCache().profile(key: EnergyProfileCache.key(for: clip), asset: source)
     }
 
     /// Throws the cached grid away and analyses again.
@@ -472,6 +488,8 @@ private extension ListeningPlayerView {
                   keepingPhaseOf: Self.phraseLength
               ) else { return }
         clip.firstDownbeatSeconds = shifted
+        // The score was for the detector's placement, not this one.
+        clip.phraseConfidence = nil
         try? modelContext.save()
         configureBeatPulse()
         Task { await refreshClickTrackIfOn() }
