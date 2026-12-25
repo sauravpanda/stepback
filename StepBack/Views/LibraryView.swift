@@ -60,18 +60,20 @@ struct LibraryView: View {
                         set: { if !$0 { openedClip = nil } }
                     )
                 ) {
-                    if let clip = openedClip {
-                        // Keyed by clip so a swipe builds a fresh player for
-                        // the neighbour; the push transition carries it in
-                        // from the side the finger came from.
-                        PracticeView(
-                            clip: clip,
-                            neighbors: ClipNeighbors(of: clip, in: filteredClips),
-                            onOpenNeighbor: openNeighbor,
-                            autoplay: autoplayOpened
-                        )
-                        .id(clip.id)
-                        .transition(.push(from: swipeEdge))
+                    PushedScreen {
+                        if let clip = openedClip {
+                            // Keyed by clip so a swipe builds a fresh player for
+                            // the neighbour; the push transition carries it in
+                            // from the side the finger came from.
+                            PracticeView(
+                                clip: clip,
+                                neighbors: ClipNeighbors(of: clip, in: filteredClips),
+                                onOpenNeighbor: openNeighbor,
+                                autoplay: autoplayOpened
+                            )
+                            .id(clip.id)
+                            .transition(.push(from: swipeEdge))
+                        }
                     }
                 }
                 .alert(
