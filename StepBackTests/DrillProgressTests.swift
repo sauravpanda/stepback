@@ -169,6 +169,19 @@ final class DrillProgressTests: XCTestCase {
         XCTAssertEqual(lines.detail, "On average 5ms late this time; 20ms early across those 5.")
     }
 
+    func testPhraseDrillWordingSaysWhichFigureItMeans() {
+        let first = take(50, minute: 0, exercise: .countItOut)
+        let second = take(90, minute: 1, exercise: .countItOut)
+        XCTAssertEqual(
+            DrillProgressText.comparison(for: first, in: [first]).title,
+            "First Count It Out take: 50% on time"
+        )
+        XCTAssertEqual(
+            DrillProgressText.comparison(for: second, in: [first, second]).title,
+            "90% on time. Last take: 50% on time"
+        )
+    }
+
     func testFindTheOneWordingCountsAnswers() {
         let records = answers([true, false, true])
         XCTAssertEqual(

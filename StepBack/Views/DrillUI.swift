@@ -117,7 +117,7 @@ struct TapFeedbackLabel: View {
         let magnitude = Int(abs(feedback.offsetMs).rounded())
         let side = feedback.offsetMs < 0 ? "early" : "late"
         guard feedback.isHit else {
-            return "Stray — \(magnitude)ms \(side) of the nearest 1"
+            return "Stray — \(magnitude)ms \(side) of the nearest \(exercise.gradesEveryBeat ? "beat" : "1")"
         }
         let timing = magnitude < 10 ? "dead on" : "\(magnitude)ms \(side)"
         return "\(feedback.rating.label) · \(timing)"
@@ -250,8 +250,8 @@ struct DrillResultsCard: View {
 
 /// Results for Tap the Beat.
 ///
-/// Every tap lands within half a beat of *some* beat, so caught-versus-
-/// missed says little here. What matters is how tight the taps were, so
+/// The catch window starts at half a beat, where every tap reaches *some*
+/// beat and caught-versus-missed says little. What matters is how tight the taps were, so
 /// the headline is the share of beats caught cleanly and the badges are the
 /// same timing buckets Practice's step-timing mode uses — one vocabulary
 /// for "on the beat" across the app.
@@ -288,7 +288,7 @@ struct BeatTapResultsCard: View {
                     CountBadge(label: "Missed", value: score.misses, tint: DrillPalette.error)
                 }
                 if score.falsePositives > 0 {
-                    CountBadge(label: "Extra", value: score.falsePositives, tint: DrillPalette.stray)
+                    CountBadge(label: "Stray", value: score.falsePositives, tint: DrillPalette.stray)
                 }
             }
 
@@ -371,6 +371,9 @@ struct DrillPanel: View {
     let exercise: ListeningExercise
     let run: ListeningDrillState
     let slotStates: [PhraseSlotState]
+    let speed: Double
+    let bpm: Double
+    let beatPulseOn: Bool
     @Binding var revealPhrases: Int
     let onSelectExercise: (ListeningExercise) -> Void
     let onStart: () -> Void
@@ -383,6 +386,9 @@ struct DrillPanel: View {
             Text(exercise.blurb)
                 .font(Theme.Font.caption)
                 .foregroundStyle(Theme.Color.textSecondary)
+            if run.phase != .running {
+                CatchWindowNote(exercise: exercise, speed: speed, bpm: bpm, beatPulseOn: beatPulseOn)
+            }
             if exercise == .countItOut, run.phase == .idle {
                 Stepper(value: $revealPhrases, in: 1...4) {
                     Text("Counter visible for \(revealPhrases) × 8")

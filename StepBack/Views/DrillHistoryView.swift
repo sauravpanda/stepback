@@ -9,11 +9,12 @@ import SwiftUI
 struct DrillTakeFooter: View {
     let run: ListeningDrillState
     let take: DrillTake?
+    let bpm: Double
 
     var body: some View {
         if run.phase == .finished {
             if let record = take.flatMap(DrillTakeRecord.init) {
-                DrillComparisonCard(take: record)
+                DrillComparisonCard(take: record, bpm: bpm)
             } else if run.wasSkipped {
                 Text("You moved around the track during this take, so it isn't in your history.")
                     .font(Theme.Font.caption)
@@ -25,19 +26,22 @@ struct DrillTakeFooter: View {
 
 private struct DrillComparisonCard: View {
     let take: DrillTakeRecord
+    let bpm: Double
     @Query private var stored: [DrillTake]
 
-    init(take: DrillTakeRecord) {
+    init(take: DrillTakeRecord, bpm: Double) {
         self.take = take
+        self.bpm = bpm
         let raw = take.exercise.rawValue
         _stored = Query(filter: #Predicate<DrillTake> { $0.exerciseRaw == raw })
     }
 
     var body: some View {
-        let lines = DrillProgressText.comparison(
-            for: take,
-            in: stored.compactMap(DrillTakeRecord.init)
-        )
+        let records = stored.compactMap(DrillTakeRecord.init)
+        let lines = DrillProgressText.comparison(for: take, in: records)
+        if let change = DrillTolerance.change(after: take, in: records, bpm: bpm) {
+            CatchWindowChangeCard(change: change, exercise: take.exercise)
+        }
         VStack(alignment: .leading, spacing: 4) {
             Text(lines.title)
                 .font(.system(.footnote, design: .rounded, weight: .semibold))
@@ -47,10 +51,23 @@ private struct DrillComparisonCard: View {
                     .font(Theme.Font.caption)
                     .foregroundStyle(Theme.Color.textSecondary)
             }
+            if take.exercise.isMarkedOnTime {
+                Text(CatchWindowText.onTimeNote)
+                    .font(Theme.Font.caption)
+                    .foregroundStyle(Theme.Color.textTertiary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(Theme.Color.surface, in: RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius))
+    }
+}
+
+private extension ListeningExercise {
+    /// Phrase drills show how many 1s were caught on the results card but
+    /// track the share that was on time, so the two need telling apart.
+    var isMarkedOnTime: Bool {
+        self == .phraseCatcher || self == .countItOut
     }
 }
 
@@ -74,11 +91,15 @@ enum DrillProgressText {
         }
         let result = DrillProgress.comparison(for: take, in: records)
         let pace = speedSuffix(speed)
+        let onTime = take.exercise.isMarkedOnTime
+        let suffix = onTime ? " on time" : ""
         guard let previous = result.previous else {
-            return Lines(title: "First \(take.exercise.title) take\(pace)", detail: "The next one has this to compare with.")
+            let first = "First \(take.exercise.title) take\(pace)"
+            return Lines(title: onTime ? "\(first): \(take.percent)% on time" : first, detail: "The next one has this to compare with.")
         }
         guard let range = result.range else {
-            let last = "Last take\(pace): \(previous.percent)%"
+            let now = onTime ? "\(take.percent)% on time. " : ""
+            let last = "\(now)Last take\(pace): \(previous.percent)%\(suffix)"
             return Lines(
                 title: previous.averageOffsetMs.map { "\(last), \(offset($0))" } ?? last,
                 detail: "After \(DrillProgress.window) earlier takes you'll see your usual range."
@@ -93,7 +114,10 @@ enum DrillProgressText {
         case .below: "Lower than \(scope) (\(span))"
         case .within, .tooFew: "In the range of \(scope) (\(span))"
         }
-        return Lines(title: title, detail: biasLine(now: take.averageOffsetMs, usual: result.usualBiasMs))
+        return Lines(
+            title: onTime ? "\(take.percent)% on time. \(title)" : title,
+            detail: biasLine(now: take.averageOffsetMs, usual: result.usualBiasMs)
+        )
     }
 
     static func trend(_ trend: DrillTrend, exercise: ListeningExercise) -> String {
@@ -258,6 +282,11 @@ private struct DrillSummaryCard: View {
                 Text(DrillProgressText.trend(DrillProgress.trend(of: takes), exercise: exercise))
                     .font(Theme.Font.caption)
                     .foregroundStyle(Theme.Color.textSecondary)
+                if exercise.isMarkedOnTime {
+                    Text(CatchWindowText.onTimeNote)
+                        .font(Theme.Font.caption)
+                        .foregroundStyle(Theme.Color.textTertiary)
+                }
                 if exercise == .findTheOne {
                     Text(DrillProgressText.guessing)
                         .font(Theme.Font.caption)
@@ -282,7 +311,7 @@ private struct DrillSummaryCard: View {
         let what = switch exercise {
         case .tapTheBeat: "on the beat"
         case .findTheOne: "found the one"
-        case .phraseCatcher, .countItOut: "accurate"
+        case .phraseCatcher, .countItOut: "on time"
         }
         let unit = exercise.isContinuous ? "take" : "answer"
         return summary.count == 1 ? "\(what), 1 \(unit)" : "\(what), last \(summary.count) \(unit)s"
@@ -290,12 +319,12 @@ private struct DrillSummaryCard: View {
 
     private func timingLine(bias: Double) -> String {
         guard let spread = summary.spreadMs else { return timingSummary(bias) }
-        return "\(timingSummary(bias)) Taps typically vary by ±\(Int(spread.rounded()))ms."
+        return "\(timingSummary(bias)) Taps that counted typically vary by ±\(Int(spread.rounded()))ms."
     }
 
     private var percentChart: some View {
         VStack(alignment: .leading, spacing: 6) {
-            chartTitle(exercise == .tapTheBeat ? "On the beat, by take" : "Accuracy, by take")
+            chartTitle(exercise == .tapTheBeat ? "On the beat, by take" : "On time, by take")
             Chart(charted, id: \.take.id) { point in
                 LineMark(x: .value("Take", point.number), y: .value("Percent", point.take.percent))
                     .lineStyle(StrokeStyle(lineWidth: 2))
