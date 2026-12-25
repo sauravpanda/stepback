@@ -11,6 +11,10 @@ struct PlayerScrubber: View {
     let loopEnd: Double?
     let beatTimes: [Double]
     let downbeatIndices: Set<Int>
+    var height: CGFloat = 32
+    /// Drawn behind the track when present. Listen only: Practice already
+    /// has the video to look at.
+    var energyProfile: EnergyProfile?
     let onSeek: (Double) -> Void
 
     @GestureState private var dragProgress: Double?
@@ -20,6 +24,9 @@ struct PlayerScrubber: View {
             let width = max(1, geo.size.width)
             let progress = dragProgress ?? (duration > 0 ? min(1, currentTime / duration) : 0)
             ZStack(alignment: .leading) {
+                if let energyProfile {
+                    EnergyStrip(profile: energyProfile)
+                }
                 Capsule()
                     .fill(Theme.Color.surfaceElevated)
                     .frame(height: 6)
@@ -48,7 +55,7 @@ struct PlayerScrubber: View {
                     }
             )
         }
-        .frame(height: 32)
+        .frame(height: height)
     }
 
     @ViewBuilder
