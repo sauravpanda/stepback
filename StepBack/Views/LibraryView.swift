@@ -14,6 +14,7 @@ struct LibraryView: View {
     @State private var importState: ImportState = .idle
     @State private var importError: String?
     @State private var collection: LibraryCollection = .all
+    @State private var searchText = ""
     /// The clip open in the player. Swiping the video swaps it in place, so
     /// the player is driven by state rather than a `NavigationLink` per cell.
     @State private var openedClip: DanceClip?
@@ -101,7 +102,7 @@ struct LibraryView: View {
                         .preferredColorScheme(.dark)
                 }
                 .sheet(isPresented: $bulkMovePresented) {
-                    BulkMoveToGroupView(clips: clipsMatching(selectedClipIDs))
+                    BulkMoveToGroupView(clips: actionableClips)
                         .preferredColorScheme(.dark)
                         .onDisappear { exitSelectionMode() }
                 }
@@ -121,14 +122,25 @@ struct LibraryView: View {
         }
     }
 
-    private func clipsMatching(_ ids: Set<UUID>) -> [DanceClip] {
-        clips.filter { ids.contains($0.id) }
+    private var selectedClips: [DanceClip] {
+        clips.filter { selectedClipIDs.contains($0.id) }
+    }
+
+    /// The selected clips Move and Delete act on. A clip the search has
+    /// hidden stays selected, but nothing happens to it out of sight.
+    private var actionableClips: [DanceClip] {
+        selectedClips.filter(search.matches)
     }
 
     // MARK: - Content
 
+    private var search: LibrarySearch { LibrarySearch(searchText) }
+
+    /// The clips on show: the collection, narrowed by the search. The player
+    /// swipes through these too, so it stays within the results.
     private var filteredClips: [DanceClip] {
-        clips.filter(collection.contains)
+        let search = search
+        return clips.filter { collection.contains($0) && search.matches($0) }
     }
 
     /// The Recently Watched row for the collection on show, so an album's
@@ -143,43 +155,62 @@ struct LibraryView: View {
             emptyState
         } else {
             VStack(spacing: 0) {
+                let shown = filteredClips
                 LibraryCollectionBar(albums: tags, clips: clips, selected: $collection)
-                LibrarySummaryBar(shown: filteredClips, total: clips.count)
-                if filteredClips.isEmpty, let hint = collection.emptyHint {
-                    LibraryCollectionEmptyState(hint: hint)
+                LibrarySummaryBar(shown: shown, total: clips.count)
+                if shown.isEmpty {
+                    emptyResult
                     Spacer()
                 } else {
-                    ScrollView {
-                        let recents = recentClips
-                        if !recents.isEmpty, !isSelecting {
-                            LibraryRecentsRow(
-                                clips: recents,
-                                order: $recentsOrder,
-                                onOpen: open,
-                                onRemove: { hideFromRecents([$0]) },
-                                onClear: { hideFromRecents(recents) }
-                            )
-                        }
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(filteredClips) { clip in
-                                clipCell(for: clip)
-                            }
-                        }
-                        .padding(12)
-                    }
-                    // One scroll identity per collection. Sharing a single
-                    // ScrollView carried the offset across: scrolled deep
-                    // into All, a smaller album opened past its own end and
-                    // showed nothing. A fresh identity starts each
-                    // collection at its top; returning from Practice keeps
-                    // the collection, so it keeps its place too.
-                    .id(collection)
+                    grid(shown)
                 }
                 if isSelecting {
                     bulkActionBar
                 }
             }
+            .librarySearchField(text: $searchText)
         }
+    }
+
+    /// An empty collection says how to fill it, whatever is typed; only a
+    /// collection with clips in it can have no results.
+    @ViewBuilder
+    private var emptyResult: some View {
+        if let hint = collection.emptyHint, !clips.contains(where: collection.contains) {
+            LibraryCollectionEmptyState(hint: hint)
+        } else {
+            LibraryNoResultsState(query: searchText, collection: collection)
+        }
+    }
+
+    private func grid(_ shown: [DanceClip]) -> some View {
+        ScrollView {
+            if !isSelecting, !search.isActive {
+                let recents = recentClips
+                if !recents.isEmpty {
+                    LibraryRecentsRow(
+                        clips: recents,
+                        order: $recentsOrder,
+                        onOpen: open,
+                        onRemove: { hideFromRecents([$0]) },
+                        onClear: { hideFromRecents(recents) }
+                    )
+                }
+            }
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(shown) { clip in
+                    clipCell(for: clip)
+                }
+            }
+            .padding(12)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        // One scroll identity per collection and search. Sharing a single
+        // ScrollView carried the offset across: scrolled deep into All, a
+        // smaller album opened past its own end and showed nothing. A fresh
+        // identity starts each list at its top; returning from Practice
+        // changes neither, so it keeps its place too.
+        .id(LibraryScrollIdentity(collection: collection, terms: search.terms))
     }
 
     @ViewBuilder
@@ -227,33 +258,12 @@ struct LibraryView: View {
     }
 
     private var bulkActionBar: some View {
-        HStack(spacing: 12) {
-            Text("\(selectedClipIDs.count) selected")
-                .font(Theme.Font.bodyEmphasized)
-                .foregroundStyle(Theme.Color.textPrimary)
-            Spacer()
-            Button {
-                bulkMovePresented = true
-            } label: {
-                Label("Move", systemImage: "folder")
-                    .font(Theme.Font.bodyEmphasized)
-                    .foregroundStyle(Theme.Color.accent)
-            }
-            .disabled(selectedClipIDs.isEmpty)
-            Button(role: .destructive) {
-                deleteConfirmation = .bulk(clipsMatching(selectedClipIDs))
-            } label: {
-                Label("Delete", systemImage: "trash")
-                    .font(Theme.Font.bodyEmphasized)
-                    .foregroundStyle(.red)
-            }
-            .disabled(selectedClipIDs.isEmpty)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(
-            Theme.Color.surfaceElevated
-                .overlay(Rectangle().frame(height: 1).foregroundStyle(Theme.Color.divider), alignment: .top)
+        let actionable = actionableClips
+        return LibraryBulkActionBar(
+            count: actionable.count,
+            hiddenCount: selectedClips.count - actionable.count,
+            onMove: { bulkMovePresented = true },
+            onDelete: { deleteConfirmation = .bulk(actionable) }
         )
     }
 
@@ -560,29 +570,6 @@ enum LibraryError: Error, LocalizedError {
         switch self {
         case .missingAssetIdentifier: "The selected item has no asset identifier."
         }
-    }
-}
-
-enum DeleteConfirmation: Identifiable {
-    case single(DanceClip)
-    case bulk([DanceClip])
-
-    var id: String {
-        switch self {
-        case .single(let clip): "single-\(clip.id)"
-        case .bulk(let clips): "bulk-" + clips.map(\.id.uuidString).joined(separator: ",")
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .single: "Delete this clip?"
-        case .bulk(let clips): "Delete \(clips.count) clip\(clips.count == 1 ? "" : "s")?"
-        }
-    }
-
-    var message: String {
-        "The video itself stays in Photos — only StepBack's reference to it is removed."
     }
 }
 
