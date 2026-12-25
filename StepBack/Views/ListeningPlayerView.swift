@@ -26,6 +26,7 @@ struct ListeningPlayerView: View {
     @Environment(\.modelContext) private var modelContext
     @StateObject private var vm: PracticePlayerViewModel
 
+    @AppStorage(BeatHapticsToggle.storageKey) private var beatHapticsOn = false
     @AppStorage(SettingsKeys.countSubdivision) private var subdivisionRaw = CountSubdivision.quarter.rawValue
 
     @State private var metronomeOn = false
@@ -90,6 +91,9 @@ struct ListeningPlayerView: View {
                         exercise: exercise,
                         run: run,
                         slotStates: run.slotStates(at: vm.currentTime, toleranceSeconds: tolerance),
+                        speed: vm.speed,
+                        bpm: clip.bpm ?? 0,
+                        beatPulseOn: beatHapticsOn && BeatHaptics.isSupported,
                         revealPhrases: $revealPhrases,
                         onSelectExercise: { newValue in
                             exercise = newValue
@@ -99,7 +103,7 @@ struct ListeningPlayerView: View {
                         onStart: startDrill,
                         onTap: recordDrillTap
                     )
-                    DrillTakeFooter(run: run, take: savedTake)
+                    DrillTakeFooter(run: run, take: savedTake, bpm: clip.bpm ?? 0)
                 }
                 if let error = vm.loadError ?? vm.analysisError {
                     Text(error)
@@ -122,6 +126,7 @@ struct ListeningPlayerView: View {
             }
         }
         .keepScreenAwake()
+        .beatHaptics(isOn: beatHapticsOn && hasGrid, clip: clip, player: vm.player, limit: run.beatPulseLimit(loopEnd: vm.loopEnd))
         .task { await prepare() }
         .onDisappear {
             vm.pause()
@@ -247,6 +252,7 @@ struct ListeningPlayerView: View {
                 subdivisionRaw = picked.rawValue
                 Task { await refreshClickTrackIfOn() }
             }
+            BeatHapticsToggle(isOn: $beatHapticsOn, isEnabled: hasGrid)
             Spacer()
         }
     }
@@ -261,12 +267,8 @@ private extension ListeningPlayerView {
         clip.hasBeatAnalysis && clip.firstDownbeatSeconds != nil
     }
 
-    var tolerance: Double {
-        PhraseGrid.toleranceSeconds(
-            bpm: clip.bpm ?? 0,
-            fractionOfBeat: exercise.toleranceFraction
-        )
-    }
+    /// Fixed for the length of a take: the plan settles it at the start.
+    var tolerance: Double { run.plan?.toleranceSeconds ?? 0 }
 
     /// Phrase starts, reused for the scrubber's accent ticks so the taller
     /// marks line up with the structure the transport jumps between.
@@ -526,7 +528,7 @@ private extension ListeningPlayerView {
         let shape = DrillShape(
             leadPhrases: exercise == .countItOut ? revealPhrases : 1,
             scoredPhrases: exercise.lengthInPhrases ?? 1,
-            toleranceSeconds: tolerance,
+            toleranceSeconds: modelContext.catchWindow(for: exercise, speed: vm.speed, bpm: clip.bpm ?? 0),
             gradesEveryBeat: exercise.gradesEveryBeat
         )
         guard let plan = ListeningDrillPlanner.randomPlan(
