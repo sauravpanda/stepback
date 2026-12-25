@@ -71,22 +71,6 @@ enum ListeningExercise: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Catch window as a fraction of one beat. Tighter for `countItOut`
-    /// because an internal clock that has drifted half a beat has already
-    /// lost the count; looser for `findTheOne`, where landing beyond half a
-    /// beat means you picked a different beat entirely, not that you were
-    /// sloppy. Half a beat for `tapTheBeat` too: every tap is then within
-    /// reach of *some* beat, so nothing is a stray — the drill is about how
-    /// tight you are, not whether you hit.
-    var toleranceFraction: Double {
-        switch self {
-        case .tapTheBeat: 0.5
-        case .findTheOne: 0.5
-        case .phraseCatcher: PhraseGrid.defaultToleranceFraction
-        case .countItOut: 0.35
-        }
-    }
-
     /// Whether every beat inside the take is a target, rather than only the
     /// phrase starts. Only Tap the Beat asks about the beat itself.
     var gradesEveryBeat: Bool {
