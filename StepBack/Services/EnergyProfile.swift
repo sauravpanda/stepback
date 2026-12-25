@@ -111,6 +111,10 @@ struct EnergyProfileCache {
         return "v1-\(clipID.uuidString)\(source)"
     }
 
+    static func key(for clip: DanceClip) -> String {
+        key(clipID: clip.id, trimmedFileName: clip.trimmedFileName)
+    }
+
     /// The cached profile, or a freshly computed one. Nil when the clip has
     /// no readable audio, which only costs the scrubber its backdrop.
     func profile(key: String, asset: AVAsset) async -> EnergyProfile? {

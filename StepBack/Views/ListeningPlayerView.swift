@@ -337,10 +337,7 @@ private extension ListeningPlayerView {
             configureBeatPulse()
         }
         guard let source else { return }
-        energyProfile = await EnergyProfileCache().profile(
-            key: EnergyProfileCache.key(clipID: clip.id, trimmedFileName: clip.trimmedFileName),
-            asset: source
-        )
+        energyProfile = await EnergyProfileCache().profile(key: EnergyProfileCache.key(for: clip), asset: source)
     }
 
     /// Throws the cached grid away and analyses again.
