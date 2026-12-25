@@ -229,10 +229,11 @@ extension ThumbnailStore {
     /// data still in the store, or the video itself.
     @MainActor
     func image(for clip: DanceClip) async -> UIImage? {
+        // A deleted clip's properties can't be read. Checked again after each
+        // wait, as it may have been deleted in the meantime.
+        guard !clip.isGone else { return nil }
         let clipID = clip.id
         if let image = await storedImage(for: clipID) { return image }
-        // A deleted clip's properties can't be read, and it may have been
-        // deleted while the file was being looked up.
         guard !Task.isCancelled, !clip.isGone else { return nil }
         if let data = clip.thumbnailData, let image = await decode(data, for: clipID) {
             return image

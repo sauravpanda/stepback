@@ -142,6 +142,16 @@ final class ThumbnailStoreTests: ThumbnailTestCase {
         XCTAssertFalse(fileExists(store, clip.id))
     }
 
+    func testDeletedClipGetsNoImage() async throws {
+        let clip = try insertClip(thumbnail: jpeg())
+        context.delete(clip)
+        try context.save()
+
+        let image = await makeStore().image(for: clip)
+
+        XCTAssertNil(image)
+    }
+
     func testRegenerationRunsAFewAtATimeAndFinishesThemAll() async throws {
         let regenerator = RegeneratorSpy(result: try jpeg(), delay: .milliseconds(10))
         let store = makeStore(regenerator: regenerator)
