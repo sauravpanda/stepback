@@ -37,8 +37,9 @@ struct ZoomablePlayerContainer<Content: View>: View {
         self.content = content()
     }
 
-    /// A pan measures from here, not from the drag's own start, so it can
-    /// pick up mid-drag after a pinch without jumping.
+    /// Where a pan measures from. Normally the drag's own start, but after a
+    /// pinch it's wherever the drag had got to, so panning resumes without
+    /// jumping by the distance the finger moved while pinching.
     private struct PanOrigin {
         let transform: ZoomTransform
         let translation: CGSize
@@ -156,7 +157,10 @@ struct ZoomablePlayerContainer<Content: View>: View {
                     return
                 }
                 guard transform.isZoomed else { return }
-                let origin = panOrigin ?? PanOrigin(transform: transform, translation: value.translation)
+                let origin = panOrigin ?? PanOrigin(
+                    transform: transform,
+                    translation: dragIncludedPinch ? value.translation : .zero
+                )
                 panOrigin = origin
                 transform = origin.transform.panned(
                     by: CGSize(
