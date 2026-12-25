@@ -4,9 +4,15 @@ import SwiftUI
 /// double-tap to toggle between 1x and 2x. Clips the content so zoomed pixels
 /// don't overflow into surrounding controls.
 ///
-/// Zooming anchors at the center of the frame. This is a deliberate
-/// simplification — pinch-around-centroid felt fiddlier than useful during
-/// playback, and users can just pan after zooming.
+/// Zooming anchors where the user points: the content between the fingers when
+/// a pinch starts, or under a double-tap, stays put as the scale changes, so
+/// you can zoom straight in on one dancer's feet. The display is still a
+/// center-anchored scale plus an offset (see `ZoomTransform`), which is what
+/// `PoseCoordinateTransform.unzoomedFraction` inverts for long-press.
+///
+/// Pinch and pan recognize simultaneously, but only one moves the picture at a
+/// time: a pinch takes over from a pan, and a finger left down afterwards
+/// resumes panning from wherever the pinch left the picture.
 struct ZoomablePlayerContainer<Content: View>: View {
 
     private let content: Content
@@ -31,14 +37,26 @@ struct ZoomablePlayerContainer<Content: View>: View {
         self.content = content()
     }
 
-    @State private var scale: CGFloat = 1.0
-    @State private var baseScale: CGFloat = 1.0
-    @State private var offset: CGSize = .zero
-    @State private var baseOffset: CGSize = .zero
+    /// Where a pan measures from. Normally the drag's own start, but after a
+    /// pinch it's wherever the drag had got to, so panning resumes without
+    /// jumping by the distance the finger moved while pinching.
+    private struct PanOrigin {
+        let transform: ZoomTransform
+        let translation: CGSize
+    }
 
-    private let minScale: CGFloat = 1.0
-    private let maxScale: CGFloat = 5.0
-    private let doubleTapZoom: CGFloat = 2.0
+    @State private var transform = ZoomTransform.identity
+    /// The transform when the current pinch began; nil when not pinching.
+    @State private var pinchOrigin: ZoomTransform?
+    @State private var panOrigin: PanOrigin?
+    /// Whether a pinch happened during the current drag, in which case the
+    /// drag is part of the pinch and mustn't count as a swipe.
+    @State private var dragIncludedPinch = false
+
+    // Gesture state also resets when the system cancels a gesture, which
+    // `onEnded` doesn't report. Both paths run the same (repeatable) cleanup.
+    @GestureState private var isPinching = false
+    @GestureState private var isDragging = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -48,8 +66,8 @@ struct ZoomablePlayerContainer<Content: View>: View {
                 // gestures on the overlay actually fire.
                 content
                     .frame(width: proxy.size.width, height: proxy.size.height)
-                    .scaleEffect(scale, anchor: .center)
-                    .offset(offset)
+                    .scaleEffect(transform.scale, anchor: .center)
+                    .offset(transform.offset)
                     .allowsHitTesting(false)
 
                 // Transparent gesture surface sitting on top of the video.
@@ -61,17 +79,9 @@ struct ZoomablePlayerContainer<Content: View>: View {
                             panGesture(in: proxy.size)
                         )
                     )
-                    .onTapGesture(count: 2) {
+                    .onTapGesture(count: 2) { location in
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            if scale > minScale + 0.001 {
-                                scale = minScale
-                                offset = .zero
-                            } else {
-                                scale = doubleTapZoom
-                                offset = .zero
-                            }
-                            baseScale = scale
-                            baseOffset = offset
+                            transform = transform.toggled(at: location, in: proxy.size)
                         }
                     }
                     // Order matters: registering the count: 1 gesture after
@@ -92,8 +102,8 @@ struct ZoomablePlayerContainer<Content: View>: View {
                                     let fraction = PoseCoordinateTransform.unzoomedFraction(
                                         location: drag.location,
                                         containerSize: proxy.size,
-                                        scale: scale,
-                                        offset: offset
+                                        scale: transform.scale,
+                                        offset: transform.offset
                                     )
                                     onLongPressLocated?(fraction)
                                 }
@@ -103,62 +113,77 @@ struct ZoomablePlayerContainer<Content: View>: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .clipped()
+        .onChange(of: isPinching) { _, pinching in
+            if !pinching { finishPinch() }
+        }
+        .onChange(of: isDragging) { _, dragging in
+            if !dragging { finishDrag() }
+        }
     }
 
     // MARK: - Gestures
 
     private func magnifyGesture(in size: CGSize) -> some Gesture {
         MagnifyGesture()
+            .updating($isPinching) { _, state, _ in state = true }
             .onChanged { value in
-                let proposed = baseScale * value.magnification
-                scale = min(max(proposed, minScale), maxScale)
-                offset = clampedOffset(baseOffset, for: scale, in: size)
+                let origin = pinchOrigin ?? transform
+                pinchOrigin = origin
+                panOrigin = nil
+                if isDragging { dragIncludedPinch = true }
+                transform = origin.zoomed(
+                    to: origin.scale * value.magnification,
+                    around: value.startLocation,
+                    in: size
+                )
             }
-            .onEnded { _ in
-                baseScale = scale
-                // Snap back to 1x if the user pinched essentially closed.
-                if scale <= minScale + 0.01 {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                        scale = minScale
-                        baseScale = minScale
-                        offset = .zero
-                        baseOffset = .zero
-                    }
-                }
-                baseOffset = offset
-            }
+            .onEnded { _ in finishPinch() }
+    }
+
+    private func finishPinch() {
+        pinchOrigin = nil
+        // Snap back to 1x if the user pinched essentially closed.
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+            transform = transform.settled
+        }
     }
 
     private func panGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 1)
+            .updating($isDragging) { _, state, _ in state = true }
             .onChanged { value in
-                guard scale > minScale + 0.01 else { return }
-                let proposed = CGSize(
-                    width: baseOffset.width + value.translation.width,
-                    height: baseOffset.height + value.translation.height
+                guard pinchOrigin == nil else {
+                    dragIncludedPinch = true
+                    return
+                }
+                guard transform.isZoomed else { return }
+                let origin = panOrigin ?? PanOrigin(
+                    transform: transform,
+                    translation: dragIncludedPinch ? value.translation : .zero
                 )
-                offset = clampedOffset(proposed, for: scale, in: size)
+                panOrigin = origin
+                transform = origin.transform.panned(
+                    by: CGSize(
+                        width: value.translation.width - origin.translation.width,
+                        height: value.translation.height - origin.translation.height
+                    ),
+                    in: size
+                )
             }
             .onEnded { value in
-                baseOffset = offset
+                defer { finishDrag() }
+                guard pinchOrigin == nil, !dragIncludedPinch else { return }
                 if let direction = PlayerSwipe.direction(
                     for: value.translation,
-                    isZoomed: scale > minScale + 0.01
+                    isZoomed: transform.isZoomed
                 ) {
                     onSwipe?(direction)
                 }
             }
     }
 
-    /// Keeps the zoomed content from panning off past its own edges. With
-    /// `scale` = s and frame size W×H, the zoomed content occupies s·W × s·H,
-    /// so the maximum offset in each axis is half the overflow.
-    private func clampedOffset(_ proposed: CGSize, for scale: CGFloat, in size: CGSize) -> CGSize {
-        let extraW = max(0, (size.width * scale - size.width) / 2)
-        let extraH = max(0, (size.height * scale - size.height) / 2)
-        return CGSize(
-            width: min(max(proposed.width, -extraW), extraW),
-            height: min(max(proposed.height, -extraH), extraH)
-        )
+    private func finishDrag() {
+        panOrigin = nil
+        dragIncludedPinch = false
     }
 }
