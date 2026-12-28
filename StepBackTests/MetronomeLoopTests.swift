@@ -23,17 +23,22 @@ final class MetronomeLoopTests: XCTestCase {
         XCTAssertEqual(samples.count, 176_400)
     }
 
-    func testSwungLoopClicksTheBeatAndTheLateAOnly() {
-        // 60 BPM: a one-second beat, so the "a" sits at 2/3s and the
-        // silent "&" at 1/3s.
+    func testSwungLoopClicksTheLateAOnlyInsideEachPair() {
+        // 60 BPM: a one-second beat, so an "a" sits 2/3s into its beat and
+        // the silent "&" at 1/3s.
         let samples = MetronomeLoop.samples(
-            bpm: 60, subdivision: .swung, beatsPerLoop: 2, sampleRate: sampleRate, gain: 0.9
+            bpm: 60, subdivision: .swung, beatsPerLoop: 8, sampleRate: sampleRate, gain: 0.9
         )
-        for clicked in [0.0, 2.0 / 3.0, 1.0, 1.0 + 2.0 / 3.0] {
-            XCTAssertGreaterThan(energy(samples, at: clicked), 0, "expected a click at \(clicked)s")
-        }
-        for silent in [1.0 / 3.0, 1.0 + 1.0 / 3.0, 0.5] {
-            XCTAssertEqual(energy(samples, at: silent), 0, "expected silence at \(silent)s")
+        for beat in 0..<8 {
+            let start = Double(beat)
+            XCTAssertGreaterThan(energy(samples, at: start), 0, "expected a click on \(beat + 1)")
+            XCTAssertEqual(energy(samples, at: start + 1.0 / 3.0), 0, "the & after \(beat + 1) is silent")
+            let late = energy(samples, at: start + 2.0 / 3.0)
+            if beat.isMultiple(of: 2) {
+                XCTAssertGreaterThan(late, 0, "expected an a after \(beat + 1)")
+            } else {
+                XCTAssertEqual(late, 0, "nothing falls between \(beat + 1) and the next pair")
+            }
         }
     }
 
@@ -44,6 +49,44 @@ final class MetronomeLoopTests: XCTestCase {
         XCTAssertTrue(
             MetronomeLoop.samples(bpm: 100, subdivision: .swung, beatsPerLoop: 0, sampleRate: sampleRate, gain: 1).isEmpty
         )
+    }
+
+    // MARK: - Click and lane together
+
+    /// What the ear gets from an endlessly repeated loop, against what the
+    /// lane draws, for windows starting all over it and across the seam.
+    func testLaneShowsExactlyWhatTheLoopClicks() {
+        let period = 0.6
+        for subdivision in CountSubdivision.allCases {
+            let plan = PhraseGrid.clickPlan(
+                beatTimes: (0...8).map { Double($0) * period },
+                subdivision: subdivision,
+                anchor: 0,
+                beatsPerMeasure: 8,
+                phrasing: MetronomeLoop.phrasing
+            )
+            // The closing beat is the next pass's 1.
+            let onePass = plan.times.dropLast()
+            let heard = (0..<4).flatMap { pass in onePass.map { $0 + Double(pass * 8) * period } }
+
+            for elapsed in stride(from: 0.05, through: 12, by: 0.17) {
+                let window = (elapsed - 0.6)...(elapsed + 2.4)
+                let lane = MetronomeLoop.beats(around: elapsed, period: period, window: -0.6...2.4, countLength: 8)
+                let drawn = CountLaneGeometry.marks(
+                    beatTimes: lane.times,
+                    in: window,
+                    subdivision: subdivision,
+                    anchorIndex: lane.anchorIndex,
+                    countLength: 8,
+                    phrasing: MetronomeLoop.phrasing
+                ).map(\.time)
+                let expected = heard.filter(window.contains)
+                XCTAssertEqual(drawn.count, expected.count, "\(subdivision.rawValue) at \(elapsed)s")
+                for (mark, click) in zip(drawn, expected) {
+                    XCTAssertEqual(mark, click, accuracy: 1e-9, "\(subdivision.rawValue) at \(elapsed)s")
+                }
+            }
+        }
     }
 
     // MARK: - Timeline

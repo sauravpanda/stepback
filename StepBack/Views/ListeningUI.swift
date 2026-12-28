@@ -87,6 +87,7 @@ struct CountLane: View {
     /// numbers and no accent on the 1, so the count stays yours to keep.
     let isRevealed: Bool
     let time: Double
+    var phrasing: SwingPhrasing = .everyBeat
 
     /// Weighted forward, like the Practice lane: what's coming is what
     /// you're aiming for. 2.4s is about five beats at 120 BPM.
@@ -134,7 +135,8 @@ struct CountLane: View {
             in: (time - Self.past)...(time + Self.future),
             subdivision: subdivision,
             anchorIndex: anchorIndex,
-            countLength: countLength
+            countLength: countLength,
+            phrasing: phrasing
         )
     }
 
@@ -243,7 +245,8 @@ enum CountLaneGeometry {
         in window: ClosedRange<Double>,
         subdivision: CountSubdivision,
         anchorIndex: Int?,
-        countLength: Int
+        countLength: Int,
+        phrasing: SwingPhrasing = .everyBeat
     ) -> [CountLaneMark] {
         let visible = BeatLaneGeometry.visibleIndices(
             beatTimes: beatTimes,
@@ -264,7 +267,9 @@ enum CountLaneGeometry {
             }
             guard index + 1 < beatTimes.count else { continue }
             let span = beatTimes[index + 1] - beat
-            for slot in 1..<max(1, subdivision.perBeat) where !subdivision.silentSlots.contains(slot) {
+            let beatsFromOne = index - (anchorIndex ?? 0)
+            for slot in 1..<max(1, subdivision.perBeat)
+            where subdivision.isAudible(slot: slot, beatsFromOne: beatsFromOne, phrasing: phrasing) {
                 let slotTime = beat + span * Double(slot) / Double(subdivision.perBeat)
                 guard window.contains(slotTime) else { continue }
                 marks.append(CountLaneMark(time: slotTime, kind: .subdivision(slot: slot)))
@@ -497,18 +502,19 @@ struct AnalyzingBanner: View {
 /// Chooses how finely the count is spoken and clicked.
 struct SubdivisionMenu: View {
     let selection: CountSubdivision
+    var phrasing: SwingPhrasing = .everyBeat
     let onSelect: (CountSubdivision) -> Void
 
     var body: some View {
         Menu {
             Picker("Count", selection: binding) {
                 ForEach(CountSubdivision.allCases) { option in
-                    Text(option.label).tag(option)
+                    Text(option.label(phrasing)).tag(option)
                 }
             }
         } label: {
             HStack(spacing: 4) {
-                Text(selection.label)
+                Text(selection.label(phrasing))
                     .font(.system(.caption, design: .rounded, weight: .semibold))
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 8, weight: .bold))

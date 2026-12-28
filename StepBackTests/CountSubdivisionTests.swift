@@ -195,6 +195,81 @@ final class CountSubdivisionTests: XCTestCase {
         XCTAssertEqual(plan.downbeats.map { plan.times[$0] }, [3])
     }
 
+    func testPairedSwingClicksTheAOnlyAfterOddCounts() {
+        let plan = PhraseGrid.clickPlan(
+            beatTimes: (0...8).map { Double($0 * 3) },
+            subdivision: .swung,
+            anchor: 0,
+            beatsPerMeasure: 8,
+            phrasing: .pairs
+        )
+        // 1 a 2, 3 a 4, 5 a 6, 7 a 8, 1 — three seconds to the beat.
+        XCTAssertEqual(plan.times, [0, 2, 3, 6, 8, 9, 12, 14, 15, 18, 20, 21, 24])
+        XCTAssertEqual(plan.subdivisions.map { plan.times[$0] }.sorted(), [2, 8, 14, 20])
+        XCTAssertEqual(plan.downbeats.map { plan.times[$0] }.sorted(), [0, 24])
+    }
+
+    func testPairsAreCountedFromTheAnchorInBothDirections() {
+        // The 1 is at 9, so the beats before it are 6, 7 and 8.
+        let plan = PhraseGrid.clickPlan(
+            beatTimes: [0, 3, 6, 9, 12, 15],
+            subdivision: .swung,
+            anchor: 9,
+            beatsPerMeasure: 8,
+            phrasing: .pairs
+        )
+        XCTAssertEqual(plan.subdivisions.map { plan.times[$0] }.sorted(), [5, 11])
+    }
+
+    func testPairedLaneLeavesTheSeamEmpty() {
+        // Counts 7, 8, 1, 2.
+        let marks = CountLaneGeometry.marks(
+            beatTimes: [0, 3, 6, 9],
+            in: 0...9,
+            subdivision: .swung,
+            anchorIndex: 2,
+            countLength: 8,
+            phrasing: .pairs
+        )
+        XCTAssertEqual(marks, [
+            CountLaneMark(time: 0, kind: .beat(count: 7)),
+            CountLaneMark(time: 2, kind: .subdivision(slot: 2)),
+            CountLaneMark(time: 3, kind: .beat(count: 8)),
+            CountLaneMark(time: 6, kind: .beat(count: 1)),
+            CountLaneMark(time: 8, kind: .subdivision(slot: 2)),
+            CountLaneMark(time: 9, kind: .beat(count: 2))
+        ])
+    }
+
+    func testPairedPhrasingLeavesTheOtherCountsAlone() {
+        for subdivision in CountSubdivision.allCases where subdivision != .swung {
+            func plan(_ phrasing: SwingPhrasing) -> ClickPlan {
+                PhraseGrid.clickPlan(
+                    beatTimes: beats, subdivision: subdivision, anchor: 0, beatsPerMeasure: 8, phrasing: phrasing
+                )
+            }
+            XCTAssertEqual(plan(.pairs), plan(.everyBeat), subdivision.rawValue)
+            XCTAssertEqual(subdivision.label(.pairs), subdivision.label)
+        }
+    }
+
+    func testOnlyThePairedSwingChangesItsLabel() {
+        XCTAssertEqual(CountSubdivision.swung.label(.pairs), "1 & a 2  3 & a 4")
+        XCTAssertEqual(CountSubdivision.swung.label(.everyBeat), "1 (&) a 2")
+        XCTAssertEqual(CountSubdivision.swung.rawValue, "swung", "the saved setting must survive")
+    }
+
+    func testListensSwingStillPutsAnAAfterEveryBeat() {
+        let plan = PhraseGrid.clickPlan(
+            beatTimes: (0...8).map { Double($0 * 3) },
+            subdivision: .swung,
+            anchor: 0,
+            beatsPerMeasure: 4
+        )
+        XCTAssertEqual(plan.times, [0, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18, 20, 21, 23, 24])
+        XCTAssertEqual(plan.downbeats.map { plan.times[$0] }.sorted(), [0, 12, 24])
+    }
+
     func testEvenSubdivisionsClickEverySlot() {
         let plan = PhraseGrid.clickPlan(
             beatTimes: [0, 1, 2],
