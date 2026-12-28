@@ -13,6 +13,13 @@ enum SettingsKeys {
     static let showTrimTools = "showTrimTools"
     /// How the Library's Recently Watched row is ordered.
     static let recentsOrder = "recentsOrder"
+    /// How the TV (external display or AirPlay screen) shows the video:
+    /// see `TVDisplaySettings`. Remembered across sessions, since the
+    /// same TV in the same room wants the same setup every time.
+    static let tvScaling = "tvDisplayScaling"
+    static let tvMirrored = "tvDisplayMirrored"
+    static let tvShowBeats = "tvDisplayShowBeats"
+    static let tvShowPose = "tvDisplayShowPose"
 }
 
 /// App settings: whether imports copy video bytes into the sandbox, plus a

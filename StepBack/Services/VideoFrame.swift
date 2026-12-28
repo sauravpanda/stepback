@@ -13,19 +13,35 @@ enum VideoFrame {
     /// after `quarterTurns` of rotation (odd turns swap width and height).
     /// Falls back to the whole container when the size isn't known.
     static func aspectFitRect(videoSize: CGSize, in container: CGSize, quarterTurns: Int = 0) -> CGRect {
+        scaledRect(videoSize: videoSize, in: container, quarterTurns: quarterTurns, pick: min)
+    }
+
+    /// The aspect-fill rectangle: the smallest centred rectangle of the
+    /// video's shape that covers `container`, overhanging it on one axis.
+    /// Same rotation and fallback rules as `aspectFitRect`.
+    static func aspectFillRect(videoSize: CGSize, in container: CGSize, quarterTurns: Int = 0) -> CGRect {
+        scaledRect(videoSize: videoSize, in: container, quarterTurns: quarterTurns, pick: max)
+    }
+
+    private static func scaledRect(
+        videoSize: CGSize,
+        in container: CGSize,
+        quarterTurns: Int,
+        pick: (CGFloat, CGFloat) -> CGFloat
+    ) -> CGRect {
         guard videoSize.width > 0, videoSize.height > 0, container.width > 0, container.height > 0 else {
             return CGRect(origin: .zero, size: container)
         }
         let swap = ((quarterTurns % 2) + 2) % 2 == 1
         let width = swap ? videoSize.height : videoSize.width
         let height = swap ? videoSize.width : videoSize.height
-        let scale = min(container.width / width, container.height / height)
-        let fitted = CGSize(width: width * scale, height: height * scale)
+        let scale = pick(container.width / width, container.height / height)
+        let scaled = CGSize(width: width * scale, height: height * scale)
         return CGRect(
-            x: (container.width - fitted.width) / 2,
-            y: (container.height - fitted.height) / 2,
-            width: fitted.width,
-            height: fitted.height
+            x: (container.width - scaled.width) / 2,
+            y: (container.height - scaled.height) / 2,
+            width: scaled.width,
+            height: scaled.height
         )
     }
 

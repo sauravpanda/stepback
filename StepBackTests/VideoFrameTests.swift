@@ -36,6 +36,13 @@ final class VideoFrameTests: XCTestCase {
         )
     }
 
+    func testAspectFillCoversTheContainerAndOverhangsOneAxis() {
+        let rect = VideoFrame.aspectFillRect(videoSize: CGSize(width: 1_920, height: 1_080), in: phone)
+        XCTAssertEqual(rect.height, 500, accuracy: 1e-9)
+        XCTAssertEqual(rect.width, 500 * 16 / 9, accuracy: 1e-9)
+        XCTAssertEqual(rect.midX, 196.5, accuracy: 1e-9, "cropped evenly left and right")
+    }
+
     func testUnknownSizeFallsBackToTheWholeContainer() {
         XCTAssertEqual(
             VideoFrame.aspectFitRect(videoSize: .zero, in: phone),
