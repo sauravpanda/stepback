@@ -184,15 +184,7 @@ final class PracticePlayerViewModel: ObservableObject {
         analysisError = nil
         do {
             let analysis = try await BeatDetector.analyze(asset: asset)
-            clip.bpm = analysis.bpm
-            clip.setBeatTimes(analysis.beatTimes)
-            // Seed the anchor from the detector's guess so the count starts
-            // on its own. Only when there isn't one already — a downbeat the
-            // user placed by hand always outranks the estimate.
-            if clip.firstDownbeatSeconds == nil {
-                clip.firstDownbeatSeconds = analysis.downbeatSeconds
-                clip.phraseConfidence = analysis.phraseConfidence
-            }
+            clip.applyBeatAnalysis(analysis)
             isAnalyzingBeats = false
             onSave()
         } catch {
