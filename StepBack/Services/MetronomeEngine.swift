@@ -298,8 +298,13 @@ final class LoopingAudioOutput: MetronomeOutput {
 /// the beats fall around a moment in it.
 enum MetronomeLoop {
 
-    /// One loop of `beatsPerLoop` beats, clicked with the same tiers and
-    /// silent slots as the Listen tab's click track.
+    /// The metronome counts its swing in twos: "1 & a 2, 3 & a 4". The
+    /// click, the lane and the menu all read it from here.
+    static let phrasing: SwingPhrasing = .pairs
+
+    /// One loop of `beatsPerLoop` beats, clicked with the same tiers as the
+    /// Listen tab's click track. An even number of beats keeps the pairs
+    /// whole where the loop starts over.
     static func samples(
         bpm: Double,
         subdivision: CountSubdivision,
@@ -316,7 +321,8 @@ enum MetronomeLoop {
             beatTimes: beats,
             subdivision: subdivision,
             anchor: 0,
-            beatsPerMeasure: beatsPerLoop
+            beatsPerMeasure: beatsPerLoop,
+            phrasing: phrasing
         )
         return MetronomeMixer.renderClickTrack(
             beatTimes: plan.times,

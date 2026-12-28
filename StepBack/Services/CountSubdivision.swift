@@ -11,7 +11,8 @@ import Foundation
 /// `swung` is the WCS triple: the beat splits in three like `triplet`, but
 /// the middle third is silent, so what you hear and step is "1 . a 2" —
 /// a long step, then a short late "a" pulled toward the next beat. Its whole
-/// point is to stop the "a" drifting forward onto a straight "&".
+/// point is to stop the "a" drifting forward onto a straight "&". Which
+/// beats get that "a" is up to `SwingPhrasing`.
 enum CountSubdivision: String, CaseIterable, Identifiable {
     case quarter
     case eighth
@@ -54,6 +55,24 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
         self == .swung ? 2 : nil
     }
 
+    /// Menu label for a count phrased by `phrasing`.
+    func label(_ phrasing: SwingPhrasing) -> String {
+        self == .swung && phrasing == .pairs ? "1 & a 2  3 & a 4" : label
+    }
+
+    /// Whether anything sounds on `slot` of the beat `beatsFromOne` beats
+    /// after (or, negative, before) a "1". Slot 0 is the beat itself.
+    ///
+    /// The click and the count lane both ask this, so what is heard and
+    /// what is drawn can't disagree.
+    func isAudible(slot: Int, beatsFromOne: Int, phrasing: SwingPhrasing) -> Bool {
+        if slot == 0 { return true }
+        if silentSlots.contains(slot) { return false }
+        guard self == .swung, phrasing == .pairs else { return true }
+        // An even distance from the 1 is an odd count: 1, 3, 5 or 7.
+        return beatsFromOne.isMultiple(of: 2)
+    }
+
     /// What subdivision slot `slot` is called — "e", "&", "a", "trip",
     /// "let". Nil for the beat itself (that's spoken as its number) and for
     /// slots this count doesn't have.
@@ -68,6 +87,16 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
         guard slot >= 1, slot <= names.count else { return nil }
         return names[slot - 1]
     }
+}
+
+/// Which beats the swung count subdivides. The other counts ignore it.
+enum SwingPhrasing {
+    /// "1 a 2 a 3 a": an "a" after every beat.
+    case everyBeat
+    /// "1 & a 2, 3 & a 4": counted in twos, the way a triple step is
+    /// danced. The "a" only leads from an odd count into the even one, and
+    /// nothing falls between 2 and 3, 4 and 5, 6 and 7, or 8 and 1.
+    case pairs
 }
 
 /// The clicks to mix for a subdivision, with each one's tier.
@@ -107,13 +136,17 @@ extension PhraseGrid {
     /// except the silent ones, with downbeats every `beatsPerMeasure` beats
     /// counted from the click nearest `anchor`.
     ///
+    /// With `.pairs` phrasing the anchor is also what makes a count odd or
+    /// even, so it has to be a beat counted "1".
+    ///
     /// Silent slots are dropped *after* tiers are assigned, so removing them
     /// can't shift which click counts as the downbeat.
     static func clickPlan(
         beatTimes: [Double],
         subdivision: CountSubdivision,
         anchor: Double?,
-        beatsPerMeasure: Int
+        beatsPerMeasure: Int,
+        phrasing: SwingPhrasing = .everyBeat
     ) -> ClickPlan {
         let perBeat = subdivision.perBeat
         let slots = subdivide(beatTimes: beatTimes, perBeat: perBeat)
@@ -126,7 +159,8 @@ extension PhraseGrid {
             // so slots before the anchor are classified the same way.
             let offset = index - anchorIndex
             let slot = ((offset % perBeat) + perBeat) % perBeat
-            if subdivision.silentSlots.contains(slot) { continue }
+            let beatsFromOne = (offset - slot) / perBeat
+            guard subdivision.isAudible(slot: slot, beatsFromOne: beatsFromOne, phrasing: phrasing) else { continue }
             let clickIndex = plan.times.count
             plan.times.append(time)
             if slot != 0 {
