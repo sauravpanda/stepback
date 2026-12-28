@@ -10,7 +10,7 @@ import UIKit
 /// It only ever shows the beat number. Flashing "e & a" here swapped the
 /// largest thing on screen up to eight times a second at dance tempos —
 /// too fast to read, and it pulled the eye off the beat. The subdivision
-/// lives in the small `CountRow` dots instead.
+/// lives in the `CountLane` underneath instead.
 struct PhraseCounter: View {
     let position: Int?
     let phraseLength: Int
@@ -31,6 +31,9 @@ struct PhraseCounter: View {
                 .font(.system(size: 76, weight: .black, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(numberColor)
+                // The pulse's animation is for the size; fading between
+                // digits would blur the count and wake the shader compiler.
+                .transaction { $0.animation = nil }
                 .scaleEffect(scale)
                 .frame(height: Self.numberHeight)
                 .frame(maxWidth: .infinity)
@@ -59,75 +62,224 @@ struct PhraseCounter: View {
     }
 }
 
-// MARK: - Count row
+// MARK: - Count lane
 
-/// The whole 8-count on one line, each beat broken into its subdivisions.
+/// The count scrolling toward a fixed "now" line: every beat labelled with
+/// its number, every subdivision with its syllable.
 ///
-/// A measure of four dots only ever showed a quarter of the phrase, which is
-/// the wrong unit for dancers — the 8 is what gets counted out loud. Every
-/// beat carries a large dot and its subdivisions carry smaller ones, so
-/// "1 e & a" is legible as shape as well as text.
-struct CountRow: View {
-    let beatsPerRow: Int
+/// This replaced a row of dots that lit up on the slot you were already
+/// in. That said where the beat *had been* — too late to step to, and too
+/// small to read from where you'd be dancing. Here each step slides in a
+/// couple of seconds early, so the eye can watch the "a" coming and the
+/// foot can meet it as it crosses the line. Nothing blinks: the motion is
+/// continuous, which keeps it readable at dance tempos. Marks swell as
+/// they near the line, so the landing is visible without a flash.
+///
+/// Built from ordinary shapes rather than a `Canvas`, whose first use can
+/// freeze the app while a shader compiles; see `EnergyStrip`.
+struct CountLane: View {
+    let beatTimes: [Double]
+    /// Index of a beat counted "1"; nil before the downbeat is placed.
+    let anchorIndex: Int?
+    let countLength: Int
     let subdivision: CountSubdivision
-    /// 1-based position within the row.
-    let currentBeat: Int?
-    /// 0-based slot inside the current beat.
-    let currentSlot: Int?
+    /// Off during Count It Out: the marks still scroll, but carry no
+    /// numbers and no accent on the 1, so the count stays yours to keep.
+    let isRevealed: Bool
+    let time: Double
+
+    /// Weighted forward, like the Practice lane: what's coming is what
+    /// you're aiming for. 2.4s is about five beats at 120 BPM.
+    static let past: Double = 0.6
+    static let future: Double = 2.4
+    static let height: CGFloat = 96
+    /// Below this many points between subdivisions, only the stepped ones
+    /// keep a label — "e & a" at a fast tempo crowds into a smear.
+    static let minLabelSpacing: CGFloat = 14
 
     var body: some View {
-        HStack(alignment: .top, spacing: 7) {
-            ForEach(1...max(1, beatsPerRow), id: \.self) { beat in
-                VStack(spacing: 4) {
-                    HStack(spacing: 3) {
-                        ForEach(0..<subdivision.perBeat, id: \.self) { slot in
-                            Circle()
-                                .fill(fill(beat: beat, slot: slot))
-                                .frame(width: size(slot), height: size(slot))
-                        }
-                    }
-                    .frame(height: 10)
-                    Text("\(beat)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(
-                            beat == currentBeat
-                                ? Theme.Color.textSecondary
-                                : Theme.Color.textTertiary.opacity(0.5)
-                        )
+        GeometryReader { proxy in
+            let pointsPerSecond = proxy.size.width / (Self.past + Self.future)
+            let nowX = Self.past * pointsPerSecond
+            let slotSpacing = CountLaneGeometry.slotSpacing(
+                beatTimes: beatTimes, near: time, perBeat: subdivision.perBeat
+            ) * pointsPerSecond
+            ZStack {
+                ForEach(visibleMarks, id: \.time) { mark in
+                    markView(
+                        mark,
+                        x: nowX + (mark.time - time) * pointsPerSecond,
+                        labelsSubdivisions: slotSpacing >= Self.minLabelSpacing
+                    )
                 }
+                Capsule()
+                    .fill(Theme.Color.textPrimary)
+                    .frame(width: 3, height: Self.height)
+                    .position(x: nowX, y: Self.height / 2)
             }
         }
-        .animation(.easeOut(duration: 0.06), value: currentBeat)
-        .animation(.easeOut(duration: 0.06), value: currentSlot)
+        // Every frame places the marks afresh. The counter above animates
+        // its pulse, and borrowing that animation would drag them behind
+        // the sound.
+        .transaction { $0.animation = nil }
+        .frame(height: Self.height)
+        .background(Theme.Color.surface, in: RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius))
+        .accessibilityHidden(true)
     }
 
-    /// A swung triple's "a" is a step, so it draws larger than an ordinary
-    /// subdivision; its silent "&" draws smallest, a placeholder for time
-    /// that passes without a step.
-    private func size(_ slot: Int) -> CGFloat {
-        if slot == 0 { return 9 }
-        if slot == subdivision.stepSlot { return 7 }
-        return subdivision.silentSlots.contains(slot) ? 3 : 5
+    private var visibleMarks: [CountLaneMark] {
+        CountLaneGeometry.marks(
+            beatTimes: beatTimes,
+            in: (time - Self.past)...(time + Self.future),
+            subdivision: subdivision,
+            anchorIndex: anchorIndex,
+            countLength: countLength
+        )
     }
 
-    /// The beat's own dot stays lit for the whole beat, so the only thing
-    /// moving fast is a small subdivision dot — at 120 BPM in sixteenths
-    /// the beat dot would otherwise blink off eight times a second.
-    private func fill(beat: Int, slot: Int) -> Color {
-        guard beat == currentBeat, slot == 0 || slot == currentSlot else {
-            return Theme.Color.surfaceElevated
+    @ViewBuilder
+    private func markView(_ mark: CountLaneMark, x: CGFloat, labelsSubdivisions: Bool) -> some View {
+        let style = style(for: mark, labelsSubdivisions: labelsSubdivisions)
+        let delta = mark.time - time
+        let opacity = delta < -0.05 ? 0.3 : 1.0
+        // Grows over the last quarter-second before the line and shrinks
+        // after it — a swell rather than a flash.
+        let swell = 1 + 0.35 * max(0, 1 - abs(delta) / 0.25)
+        let tickHeight = Self.height * style.heightFraction
+        Capsule()
+            .fill(style.color.opacity(opacity))
+            .frame(width: style.width * swell, height: tickHeight)
+            .position(x: x, y: Self.height - tickHeight / 2)
+        if let label = style.label {
+            Text(label)
+                .font(.system(size: style.fontSize, weight: .black, design: .rounded))
+                .foregroundStyle(style.color.opacity(opacity))
+                .fixedSize()
+                .scaleEffect(swell)
+                .position(x: x, y: Self.height - tickHeight - style.fontSize * 0.75 - 2)
         }
-        // The silent "&" never lights: the step on the number is still
-        // happening, and a flash there would invite stepping on it.
-        if subdivision.silentSlots.contains(slot) {
-            return Theme.Color.surfaceElevated
+    }
+
+    private struct MarkStyle {
+        var color: Color
+        var heightFraction: CGFloat
+        var width: CGFloat
+        var fontSize: CGFloat
+        var label: String?
+    }
+
+    private func style(for mark: CountLaneMark, labelsSubdivisions: Bool) -> MarkStyle {
+        switch mark.kind {
+        case .beat(let count):
+            let isOne = isRevealed && count == 1
+            return MarkStyle(
+                color: isOne ? Theme.Color.accent : Theme.Color.textPrimary,
+                heightFraction: isOne ? 0.42 : 0.34,
+                width: 5,
+                fontSize: 24,
+                label: isRevealed ? count.map(String.init) : nil
+            )
+        case .subdivision(let slot):
+            // The swung "a" is a step, drawn nearly as loud as a beat and
+            // in the accent: it's the thing this count exists to teach.
+            if slot == subdivision.stepSlot {
+                return MarkStyle(
+                    color: Theme.Color.accent,
+                    heightFraction: 0.26,
+                    width: 4,
+                    fontSize: 20,
+                    label: subdivision.syllable(at: slot)
+                )
+            }
+            return MarkStyle(
+                color: Theme.Color.textTertiary,
+                heightFraction: 0.14,
+                width: 2.5,
+                fontSize: 13,
+                label: labelsSubdivisions ? subdivision.syllable(at: slot) : nil
+            )
         }
-        // Beat 1 of the 8 is the landmark, and the swung "a" is the step
-        // being learned, so both light in the accent.
-        if (beat == 1 && slot == 0) || slot == subdivision.stepSlot {
-            return Theme.Color.accent
+    }
+}
+
+/// One thing drawn on the count lane.
+struct CountLaneMark: Equatable {
+    enum Kind: Equatable {
+        /// `count` is the 1-based position in the 8, nil before the
+        /// downbeat is placed.
+        case beat(count: Int?)
+        case subdivision(slot: Int)
+    }
+
+    let time: Double
+    let kind: Kind
+}
+
+/// The pure parts of the count lane, kept out of the view so they
+/// can be tested without drawing anything.
+enum CountLaneGeometry {
+
+    /// Which count of the 8 beat `index` is, given that `anchorIndex` is a 1.
+    static func count(ofBeat index: Int, anchorIndex: Int?, countLength: Int) -> Int? {
+        guard let anchorIndex, countLength > 0 else { return nil }
+        let offset = (index - anchorIndex) % countLength
+        return (offset + countLength) % countLength + 1
+    }
+
+    /// The count being danced at `time`: that of the last beat to have
+    /// landed, so the big number changes as its mark crosses the line and
+    /// not half a beat before. Nil until the first beat.
+    static func count(at time: Double, beatTimes: [Double], anchorIndex: Int?, countLength: Int) -> Int? {
+        let landed = BeatLaneGeometry.visibleIndices(beatTimes: beatTimes, around: time, past: .infinity, future: 0)
+        guard let current = landed.last else { return nil }
+        return count(ofBeat: current, anchorIndex: anchorIndex, countLength: countLength)
+    }
+
+    /// Every beat and audible subdivision inside `window` (seconds). Silent
+    /// slots are left out: a mark where no step goes would invite one.
+    static func marks(
+        beatTimes: [Double],
+        in window: ClosedRange<Double>,
+        subdivision: CountSubdivision,
+        anchorIndex: Int?,
+        countLength: Int
+    ) -> [CountLaneMark] {
+        let visible = BeatLaneGeometry.visibleIndices(
+            beatTimes: beatTimes,
+            around: window.lowerBound,
+            past: 0,
+            future: window.upperBound - window.lowerBound
+        )
+        // The beat just before the window can still have subdivisions on
+        // screen after it has scrolled off itself.
+        let first = max(0, visible.lowerBound - 1)
+
+        var marks: [CountLaneMark] = []
+        for index in first..<max(first, visible.upperBound) {
+            let beat = beatTimes[index]
+            if visible.contains(index) {
+                let count = count(ofBeat: index, anchorIndex: anchorIndex, countLength: countLength)
+                marks.append(CountLaneMark(time: beat, kind: .beat(count: count)))
+            }
+            guard index + 1 < beatTimes.count else { continue }
+            let span = beatTimes[index + 1] - beat
+            for slot in 1..<max(1, subdivision.perBeat) where !subdivision.silentSlots.contains(slot) {
+                let slotTime = beat + span * Double(slot) / Double(subdivision.perBeat)
+                guard window.contains(slotTime) else { continue }
+                marks.append(CountLaneMark(time: slotTime, kind: .subdivision(slot: slot)))
+            }
         }
-        return Theme.Color.textPrimary
+        return marks
+    }
+
+    /// Seconds between adjacent subdivision slots around `time`, or 0
+    /// where there's no beat interval to measure.
+    static func slotSpacing(beatTimes: [Double], near time: Double, perBeat: Int) -> Double {
+        guard perBeat > 0, beatTimes.count >= 2 else { return 0 }
+        let next = beatTimes.firstIndex { $0 > time } ?? beatTimes.count - 1
+        let index = max(1, next)
+        return (beatTimes[index] - beatTimes[index - 1]) / Double(perBeat)
     }
 }
 
