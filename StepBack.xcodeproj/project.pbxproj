@@ -172,6 +172,7 @@
 		F72BDEE7613F0AD45ED8BDD9 /* VideoFrameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53D3C2502C0576942B7E0368 /* VideoFrameTests.swift */; };
 		F7AD3FACE8B875F1C9DFA310 /* PhotosService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8F8476EAB523378C1F1E046 /* PhotosService.swift */; };
 		F8169C8C082033C60897DDF3 /* ThumbnailRegenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9902CC03852A3C3015F3F036 /* ThumbnailRegenerator.swift */; };
+		FCF26015F814F5A1BC8B495B /* PracticePlayerViewModel+Timing.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3DA28A080ED1773B67F9FCC /* PracticePlayerViewModel+Timing.swift */; };
 		FD9F3EEB30E4080165D26B5A /* BeatDetectorPhraseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47E1C9AD49F4D12FB2C708BB /* BeatDetectorPhraseTests.swift */; };
 		FEA306B075A3B4BE0245BB72 /* ThumbnailMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3321E95828F94950141BF995 /* ThumbnailMigrationTests.swift */; };
 		FF077DBFB97E3093DCC89FF2 /* LoopEvaluator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31294664A564587C2DA82481 /* LoopEvaluator.swift */; };
@@ -331,6 +332,7 @@
 		CF66876AE59AADE8BCA6DC42 /* PhraseConfidenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhraseConfidenceTests.swift; sourceTree = "<group>"; };
 		D21EA04C550C5CFB97D94771 /* GhostCompositor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhostCompositor.swift; sourceTree = "<group>"; };
 		D3A00175844257072F77DB5E /* PoseTrackerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseTrackerTests.swift; sourceTree = "<group>"; };
+		D3DA28A080ED1773B67F9FCC /* PracticePlayerViewModel+Timing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PracticePlayerViewModel+Timing.swift"; sourceTree = "<group>"; };
 		D64B85043AA9CF5F4FE08290 /* TapFeedbackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapFeedbackTests.swift; sourceTree = "<group>"; };
 		D8F8476EAB523378C1F1E046 /* PhotosService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotosService.swift; sourceTree = "<group>"; };
 		D93505AA75211FD9C2DAEA99 /* ClipNeighbors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipNeighbors.swift; sourceTree = "<group>"; };
@@ -538,6 +540,7 @@
 				A5844567C104B87D338953E6 /* PoseStreamCoordinator.swift */,
 				DB3B9912F4A07E233D008D07 /* PoseTracker.swift */,
 				543153BE7C96EE23F43CE81E /* PracticePlayerViewModel.swift */,
+				D3DA28A080ED1773B67F9FCC /* PracticePlayerViewModel+Timing.swift */,
 				94AAA488969D7CF77497859D /* SegmentThumbnailGenerator.swift */,
 				6C1B29217958375EDC54192C /* SpeedScale.swift */,
 				0265ABC8E91AF4657EB95F83 /* StepTiming.swift */,
@@ -780,6 +783,7 @@
 				8485142C3D308FCFF6821FC9 /* PoseTracker.swift in Sources */,
 				03C973FD27336E9DD2EDE507 /* PracticeBeatUI.swift in Sources */,
 				2B90619AE0B5262B774DEAC1 /* PracticeControls.swift in Sources */,
+				FCF26015F814F5A1BC8B495B /* PracticePlayerViewModel+Timing.swift in Sources */,
 				7FA3BBA0113FDF3282819E84 /* PracticePlayerViewModel.swift in Sources */,
 				239B7772F9BD50FDA9382445 /* PracticeSegmentViews.swift in Sources */,
 				F4D18F1A2B086CF1F2AC0041 /* PracticeView+Commands.swift in Sources */,
