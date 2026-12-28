@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Dancers don't only count "1 2 3 4" — a triple step lives on "1 & 2", a
 /// swung feel on "1 trip let", and tight footwork on "1 e & a". The count
-/// row's dots and the metronome both read this, so choosing a subdivision
+/// lane and the metronome both read this, so choosing a subdivision
 /// changes what you see *and* what you hear. The big counter deliberately
 /// does not: it stays on the beat number.
 ///
@@ -53,6 +53,21 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
     var stepSlot: Int? {
         self == .swung ? 2 : nil
     }
+
+    /// What subdivision slot `slot` is called — "e", "&", "a", "trip",
+    /// "let". Nil for the beat itself (that's spoken as its number) and for
+    /// slots this count doesn't have.
+    func syllable(at slot: Int) -> String? {
+        let names: [String] = switch self {
+        case .quarter: []
+        case .eighth: ["&"]
+        case .swung: ["&", "a"]
+        case .triplet: ["trip", "let"]
+        case .sixteenth: ["e", "&", "a"]
+        }
+        guard slot >= 1, slot <= names.count else { return nil }
+        return names[slot - 1]
+    }
 }
 
 /// The clicks to mix for a subdivision, with each one's tier.
@@ -63,30 +78,6 @@ struct ClickPlan: Equatable {
 }
 
 extension PhraseGrid {
-
-    /// Which slot inside its beat `currentTime` falls in, 0-based.
-    ///
-    /// Works off the ratio through the enclosing beat rather than a fixed
-    /// duration, so it stays correct when the grid's spacing drifts — beat
-    /// times come from onset alignment, not from a perfect metronome.
-    static func subdivisionIndex(
-        currentTime: Double,
-        beatTimes: [Double],
-        perBeat: Int
-    ) -> Int? {
-        guard perBeat > 0, beatTimes.count >= 2 else { return nil }
-        guard let start = beatTimes.lastIndex(where: { $0 <= currentTime }) else {
-            return nil
-        }
-        // Past the final beat there is no interval to divide; hold on the
-        // beat rather than extrapolating a spacing we can't know.
-        guard start + 1 < beatTimes.count else { return 0 }
-
-        let span = beatTimes[start + 1] - beatTimes[start]
-        guard span > 0 else { return 0 }
-        let fraction = (currentTime - beatTimes[start]) / span
-        return min(perBeat - 1, max(0, Int(fraction * Double(perBeat))))
-    }
 
     /// Expands a beat grid so it has `perBeat` evenly spaced points inside
     /// every beat. Used to click the subdivisions, not to replace the stored

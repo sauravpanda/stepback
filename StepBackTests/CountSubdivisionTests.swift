@@ -25,60 +25,94 @@ final class CountSubdivisionTests: XCTestCase {
         }
     }
 
-    // MARK: - subdivisionIndex
+    // MARK: - Syllables
 
-    func testIndexWalksTheSlotsAcrossOneBeat() {
-        // Quarter of the way through the beat is slot 1 of 4, and so on.
-        let slots = [0.0, 0.25, 0.5, 0.75].map {
-            PhraseGrid.subdivisionIndex(currentTime: $0, beatTimes: beats, perBeat: 4)
+    func testEverySubdivisionSlotHasAName() {
+        for subdivision in CountSubdivision.allCases {
+            for slot in 1..<max(1, subdivision.perBeat) {
+                XCTAssertNotNil(subdivision.syllable(at: slot), "\(subdivision.rawValue) slot \(slot)")
+            }
         }
-        XCTAssertEqual(slots, [0, 1, 2, 3])
     }
 
-    func testIndexResetsOnTheNextBeat() {
-        XCTAssertEqual(
-            PhraseGrid.subdivisionIndex(currentTime: 1.0, beatTimes: beats, perBeat: 4), 0
+    func testSyllablesReadTheWayTheyreCounted() {
+        XCTAssertEqual((1...3).compactMap { CountSubdivision.sixteenth.syllable(at: $0) }, ["e", "&", "a"])
+        XCTAssertEqual((1...2).compactMap { CountSubdivision.triplet.syllable(at: $0) }, ["trip", "let"])
+        XCTAssertEqual(CountSubdivision.swung.syllable(at: 2), "a")
+    }
+
+    func testTheBeatAndOutOfRangeSlotsHaveNoSyllable() {
+        XCTAssertNil(CountSubdivision.sixteenth.syllable(at: 0))
+        XCTAssertNil(CountSubdivision.eighth.syllable(at: 2))
+        XCTAssertNil(CountSubdivision.quarter.syllable(at: 1))
+    }
+
+    // MARK: - Count lane
+
+    func testLaneCountsWrapAroundTheEight() {
+        let counts = (0..<10).map {
+            CountLaneGeometry.count(ofBeat: $0, anchorIndex: 2, countLength: 8)
+        }
+        XCTAssertEqual(counts, [7, 8, 1, 2, 3, 4, 5, 6, 7, 8])
+        XCTAssertNil(CountLaneGeometry.count(ofBeat: 3, anchorIndex: nil, countLength: 8))
+    }
+
+    func testCountChangesOnTheBeatNotHalfABeatEarly() {
+        func count(_ time: Double) -> Int? {
+            CountLaneGeometry.count(at: time, beatTimes: [1, 2, 3], anchorIndex: 0, countLength: 8)
+        }
+        XCTAssertNil(count(0.9))
+        XCTAssertEqual(count(1), 1)
+        XCTAssertEqual(count(1.95), 1)
+        XCTAssertEqual(count(2), 2)
+        XCTAssertEqual(count(9), 3)
+        XCTAssertNil(CountLaneGeometry.count(at: 2, beatTimes: [1, 2], anchorIndex: nil, countLength: 8))
+    }
+
+    func testSwungLaneShowsTheANotTheAnd() {
+        let marks = CountLaneGeometry.marks(
+            beatTimes: [0, 3, 6],
+            in: 0...5.5,
+            subdivision: .swung,
+            anchorIndex: 0,
+            countLength: 8
         )
-        XCTAssertEqual(
-            PhraseGrid.subdivisionIndex(currentTime: 1.5, beatTimes: beats, perBeat: 2), 1
+        XCTAssertEqual(marks, [
+            CountLaneMark(time: 0, kind: .beat(count: 1)),
+            CountLaneMark(time: 2, kind: .subdivision(slot: 2)),
+            CountLaneMark(time: 3, kind: .beat(count: 2)),
+            CountLaneMark(time: 5, kind: .subdivision(slot: 2))
+        ])
+    }
+
+    func testLaneKeepsSubdivisionsOfABeatThatScrolledOff() {
+        // Beat 0 is behind the window, but its "&" at 0.5 is still on screen.
+        let marks = CountLaneGeometry.marks(
+            beatTimes: [0, 1, 2],
+            in: 0.4...1.1,
+            subdivision: .eighth,
+            anchorIndex: 0,
+            countLength: 8
+        )
+        XCTAssertEqual(marks, [
+            CountLaneMark(time: 0.5, kind: .subdivision(slot: 1)),
+            CountLaneMark(time: 1, kind: .beat(count: 2))
+        ])
+    }
+
+    func testLaneIsEmptyWithoutAGrid() {
+        XCTAssertTrue(
+            CountLaneGeometry.marks(
+                beatTimes: [], in: 0...2,
+                subdivision: .sixteenth, anchorIndex: nil, countLength: 8
+            ).isEmpty
         )
     }
 
-    func testIndexIsZeroForPlainQuarterCounting() {
-        XCTAssertEqual(
-            PhraseGrid.subdivisionIndex(currentTime: 0.9, beatTimes: beats, perBeat: 1), 0
-        )
-    }
-
-    func testIndexHoldsOnTheLastBeat() {
-        // No following beat means no interval to divide — better to sit on
-        // the beat than to invent a spacing.
-        XCTAssertEqual(
-            PhraseGrid.subdivisionIndex(currentTime: 3.4, beatTimes: beats, perBeat: 4), 0
-        )
-    }
-
-    func testIndexNilBeforeTheFirstBeat() {
-        XCTAssertNil(
-            PhraseGrid.subdivisionIndex(currentTime: -0.5, beatTimes: beats, perBeat: 4)
-        )
-    }
-
-    func testIndexNilWithoutAGrid() {
-        XCTAssertNil(PhraseGrid.subdivisionIndex(currentTime: 1, beatTimes: [], perBeat: 4))
-        XCTAssertNil(PhraseGrid.subdivisionIndex(currentTime: 1, beatTimes: [0], perBeat: 4))
-    }
-
-    func testIndexTracksUnevenBeatSpacing() {
-        // Grids come from onset alignment, not a metronome, so slots have to
-        // follow the actual interval rather than an assumed one.
-        let uneven: [Double] = [0, 2, 3]
-        XCTAssertEqual(
-            PhraseGrid.subdivisionIndex(currentTime: 1.0, beatTimes: uneven, perBeat: 2), 1
-        )
-        XCTAssertEqual(
-            PhraseGrid.subdivisionIndex(currentTime: 2.4, beatTimes: uneven, perBeat: 2), 0
-        )
+    func testSlotSpacingFollowsTheCurrentBeat() {
+        XCTAssertEqual(CountLaneGeometry.slotSpacing(beatTimes: [0, 2, 3], near: 0.5, perBeat: 4), 0.5)
+        XCTAssertEqual(CountLaneGeometry.slotSpacing(beatTimes: [0, 2, 3], near: 2.5, perBeat: 2), 0.5)
+        XCTAssertEqual(CountLaneGeometry.slotSpacing(beatTimes: [0], near: 0, perBeat: 2), 0)
     }
 
     // MARK: - subdivide

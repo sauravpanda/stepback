@@ -4,7 +4,7 @@ import XCTest
 
 /// The first `Canvas` an app draws compiles a Metal shader on the main
 /// thread. Behind the Listen scrubber that froze the player for up to two
-/// minutes, so the scrubber must stay on ordinary Core Animation layers.
+/// minutes, so the player must stay on ordinary Core Animation layers.
 @MainActor
 final class EnergyStripRenderingTests: XCTestCase {
 
@@ -17,6 +17,21 @@ final class EnergyStripRenderingTests: XCTestCase {
         let withStrip = layers(of: scrubber(profile))
         XCTAssertGreaterThan(withStrip.count, bare.count, "The strip was never drawn, so this proves nothing")
         XCTAssertEqual(withStrip.filter(isMetalBacked), [])
+    }
+
+    func testCountLaneUsesNoMetalBackedLayer() {
+        let bare = layers(of: lane([]))
+        let withMarks = layers(of: lane([0, 0.5, 1, 1.5, 2]))
+        XCTAssertGreaterThan(withMarks.count, bare.count, "No marks were drawn, so this proves nothing")
+        XCTAssertEqual(withMarks.filter(isMetalBacked), [])
+    }
+
+    private func lane(_ beatTimes: [Double]) -> some View {
+        CountLane(
+            beatTimes: beatTimes, anchorIndex: 0, countLength: 8,
+            subdivision: .sixteenth, isRevealed: true, time: 0.4
+        )
+        .frame(width: 320)
     }
 
     private func scrubber(_ profile: EnergyProfile?) -> some View {

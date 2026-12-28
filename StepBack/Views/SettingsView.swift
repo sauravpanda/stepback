@@ -13,6 +13,11 @@ enum SettingsKeys {
     static let showTrimTools = "showTrimTools"
     /// How the Library's Recently Watched row is ordered.
     static let recentsOrder = "recentsOrder"
+    /// The Metronome tab's tempo and count. Kept apart from the Listen
+    /// tab's count: the metronome opens on the swung triple, which would be
+    /// a surprising default to impose on a song.
+    static let metronomeBPM = "metronomeBPM"
+    static let metronomeSubdivision = "metronomeSubdivision"
 }
 
 /// App settings: whether imports copy video bytes into the sandbox, plus a
