@@ -183,11 +183,13 @@ struct ListeningPlayerView: View {
                 isRevealed: counterRevealed,
                 pulseID: vm.beatPulseID
             )
-            CountRow(
-                beatsPerRow: Self.countLength,
+            CountLane(
+                beatTimes: clip.beatTimes,
+                anchorIndex: countAnchorIndex,
+                countLength: Self.countLength,
                 subdivision: subdivision,
-                currentBeat: countPosition(at: time),
-                currentSlot: slotIndex(at: time)
+                isRevealed: counterRevealed,
+                time: time
             )
         }
         .frame(maxWidth: .infinity)
@@ -284,22 +286,18 @@ private extension ListeningPlayerView {
         CountSubdivision(rawValue: subdivisionRaw) ?? .quarter
     }
 
-    /// Which slot inside the beat the playhead is in, for the count row.
-    func slotIndex(at time: Double) -> Int? {
-        guard subdivision != .quarter else { return 0 }
-        return PhraseGrid.subdivisionIndex(
-            currentTime: time,
-            beatTimes: clip.beatTimes,
-            perBeat: subdivision.perBeat
-        )
+    /// The beat counted "1" that the count lane numbers from.
+    var countAnchorIndex: Int? {
+        guard let anchor = clip.firstDownbeatSeconds else { return nil }
+        return BeatGrid.nearestBeatIndex(to: anchor, in: clip.beatTimes)
     }
 
     func countPosition(at time: Double) -> Int? {
-        PhraseGrid.phrasePosition(
-            currentTime: time,
+        CountLaneGeometry.count(
+            at: time,
             beatTimes: clip.beatTimes,
-            anchor: clip.firstDownbeatSeconds,
-            phraseLength: Self.countLength
+            anchorIndex: countAnchorIndex,
+            countLength: Self.countLength
         )
     }
 

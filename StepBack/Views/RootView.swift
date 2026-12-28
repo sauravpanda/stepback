@@ -9,6 +9,9 @@ struct RootView: View {
             ListenView()
                 .listeningTabBarStyle()
                 .tabItem { Label("Listen", systemImage: "ear") }
+            MetronomeView()
+                .listeningTabBarStyle()
+                .tabItem { Label("Metronome", systemImage: "metronome") }
         }
         .tint(Theme.Color.accent)
         .preferredColorScheme(.dark)
