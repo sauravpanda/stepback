@@ -13,6 +13,13 @@ enum SettingsKeys {
     static let showTrimTools = "showTrimTools"
     /// How the Library's Recently Watched row is ordered.
     static let recentsOrder = "recentsOrder"
+    /// How the TV (external display or AirPlay screen) shows the video:
+    /// see `TVDisplaySettings`. Remembered across sessions, since the
+    /// same TV in the same room wants the same setup every time.
+    static let tvScaling = "tvDisplayScaling"
+    static let tvMirrored = "tvDisplayMirrored"
+    static let tvShowBeats = "tvDisplayShowBeats"
+    static let tvShowPose = "tvDisplayShowPose"
     /// The Metronome tab's tempo and count. Kept apart from the Listen
     /// tab's count: the metronome opens on the swung triple, which would be
     /// a surprising default to impose on a song.

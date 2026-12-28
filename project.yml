@@ -41,6 +41,15 @@ targets:
         NSMicrophoneUsageDescription: "StepBack records audio alongside ghost-overlay practice clips."
         UIBackgroundModes:
           - audio
+        # A TV (HDMI or AirPlay Screen Mirroring) gets its own full-screen
+        # video scene; see ExternalDisplayScene.swift. The main window stays
+        # SwiftUI's WindowGroup.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleExternalDisplayNonInteractive:
+              - UISceneConfigurationName: External Display
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).ExternalDisplaySceneDelegate
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:

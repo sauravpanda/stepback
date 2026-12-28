@@ -44,6 +44,7 @@ struct PlaylistView: View {
             .onAppear {
                 player.onLocalIdentifierRemapped = saveRemappedIdentifier
                 player.update(steps: playlist.steps)
+                ExternalDisplayCenter.shared.show(.playlist(player))
             }
             .onChange(of: playlist.steps) { _, steps in
                 player.update(steps: steps)
@@ -51,7 +52,10 @@ struct PlaylistView: View {
             .onChange(of: items.isEmpty) { _, isEmpty in
                 if isEmpty { editMode = .inactive }
             }
-            .onDisappear { player.pause() }
+            .onDisappear {
+                ExternalDisplayCenter.shared.hide(player.player)
+                player.pause()
+            }
     }
 
     @ViewBuilder
@@ -160,6 +164,10 @@ private struct PlaylistVideo: View {
         .accessibilityLabel("Video")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { player.togglePlayPause() }
+        .overlay(alignment: .topTrailing) {
+            TVDisplayControls()
+                .padding(10)
+        }
     }
 }
 

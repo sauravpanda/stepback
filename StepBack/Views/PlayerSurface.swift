@@ -8,16 +8,23 @@ import UIKit
 /// playback would die when the app backgrounded. One surface, one behaviour.
 struct PlayerSurface: UIViewRepresentable {
     let player: AVPlayer
+    var gravity: AVLayerVideoGravity = .resizeAspect
+    /// Set for the TV's copy of the phone's picture. AVFoundation doesn't
+    /// promise frames to every layer sharing a player, and favours the one
+    /// attached last, so the TV attaches after the phone.
+    var attachesLast = false
 
     func makeUIView(context: Context) -> PlayerSurfaceView {
         let view = PlayerSurfaceView()
         view.playerLayer.player = player
-        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.videoGravity = gravity
+        view.attachesLast = attachesLast
         return view
     }
 
     func updateUIView(_ uiView: PlayerSurfaceView, context: Context) {
         uiView.playerLayer.player = player
+        uiView.playerLayer.videoGravity = gravity
     }
 }
 
@@ -41,6 +48,8 @@ final class PlayerSurfaceView: UIView {
     /// removed individually when the view leaves its window.
     private var lifecycleObservers: [NSObjectProtocol] = []
 
+    var attachesLast = false
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
         // Always clear first so re-parenting (didMoveToWindow can fire more
@@ -62,8 +71,25 @@ final class PlayerSurfaceView: UIView {
                 queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.reattachForForeground() }
+            },
+            // A TV going away takes the layer that was getting the frames
+            // with it, so ask for them back.
+            center.addObserver(
+                forName: UIScene.didDisconnectNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reattachSoon() }
             }
         ]
+        guard attachesLast else { return }
+        if UIApplication.shared.applicationState == .background {
+            // A TV plugged in while the phone is locked: attaching now would
+            // cut off the audio that's playing.
+            detachForBackground()
+        } else {
+            reattachSoon()
+        }
     }
 
     private func removeLifecycleObservers() {
@@ -83,6 +109,17 @@ final class PlayerSurfaceView: UIView {
             playerLayer.player = stashedPlayer
         }
         stashedPlayer = nil
+        if attachesLast { reattachSoon() }
+    }
+
+    /// Detaches and attaches again once the current update is over, which
+    /// makes this the newest layer on the player.
+    private func reattachSoon() {
+        DispatchQueue.main.async { [weak self] in
+            guard let layer = self?.playerLayer, let player = layer.player else { return }
+            layer.player = nil
+            layer.player = player
+        }
     }
 
     deinit {

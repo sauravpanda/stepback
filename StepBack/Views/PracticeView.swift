@@ -182,8 +182,12 @@ struct PracticeView: View {
             // tracks the new measure boundaries.
             configureBeatPulse()
         }
-        .onAppear { vm.enableNowPlaying(for: clip) }
+        .onAppear {
+            vm.enableNowPlaying(for: clip)
+            ExternalDisplayCenter.shared.show(.practice(vm, pose: poseCoordinator, clip: clip))
+        }
         .onDisappear {
+            ExternalDisplayCenter.shared.hide(vm.player)
             // Stop playback when leaving the screen. Without this the player
             // keeps going after you navigate back (audio session is .playback
             // + Background Audio), and opening another clip stacks a second
@@ -319,6 +323,12 @@ extension PracticeView {
                         }
                         .allowsHitTesting(false)
                     }
+                }
+                .overlay(alignment: .topTrailing) {
+                    // AirPlay and TV options, left of the corner's buttons.
+                    TVDisplayControls()
+                        .padding(.top, 10)
+                        .padding(.trailing, 52)
                 }
                 .overlay(alignment: .topTrailing) {
                     // On the video rather than in the control stack: it

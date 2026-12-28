@@ -5,6 +5,9 @@ import SwiftUI
 @main
 struct StepBackApp: App {
 
+    /// Gives a connected TV its own full-screen video scene.
+    @UIApplicationDelegateAdaptor(StepBackAppDelegate.self) private var appDelegate
+
     private let container: ModelContainer
 
     init() {
@@ -54,6 +57,7 @@ struct StepBackApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .background(ExternalDisplayRegistration())
                 .task { await ThumbnailMigration.run(in: container.mainContext) }
         }
         .modelContainer(container)
