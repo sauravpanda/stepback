@@ -13,6 +13,7 @@ struct LibraryView: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var importState: ImportState = .idle
     @State private var importError: String?
+    @State private var section: LibrarySection = .clips
     @State private var collection: LibraryCollection = .all
     @State private var searchText = ""
     /// The clip open in the player. Swiping the video swaps it in place, so
@@ -47,9 +48,9 @@ struct LibraryView: View {
             content
                 .background(Theme.Color.background.ignoresSafeArea())
                 .navigationTitle("Library")
-                // Coming back from the player mid-search otherwise shows the
-                // title twice, small above large.
-                .navigationBarTitleDisplayMode(search.isActive ? .inline : .large)
+                // The Clips / Playlists switcher sits where the title would. A
+                // large title as well comes and goes with the section.
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(Theme.Color.background, for: .navigationBar)
                 .toolbarColorScheme(.dark, for: .navigationBar)
                 .toolbar { toolbar }
@@ -59,18 +60,20 @@ struct LibraryView: View {
                         set: { if !$0 { openedClip = nil } }
                     )
                 ) {
-                    if let clip = openedClip {
-                        // Keyed by clip so a swipe builds a fresh player for
-                        // the neighbour; the push transition carries it in
-                        // from the side the finger came from.
-                        PracticeView(
-                            clip: clip,
-                            neighbors: ClipNeighbors(of: clip, in: filteredClips),
-                            onOpenNeighbor: openNeighbor,
-                            autoplay: autoplayOpened
-                        )
-                        .id(clip.id)
-                        .transition(.push(from: swipeEdge))
+                    PushedScreen {
+                        if let clip = openedClip {
+                            // Keyed by clip so a swipe builds a fresh player for
+                            // the neighbour; the push transition carries it in
+                            // from the side the finger came from.
+                            PracticeView(
+                                clip: clip,
+                                neighbors: ClipNeighbors(of: clip, in: filteredClips),
+                                onOpenNeighbor: openNeighbor,
+                                autoplay: autoplayOpened
+                            )
+                            .id(clip.id)
+                            .transition(.push(from: swipeEdge))
+                        }
                     }
                 }
                 .alert(
@@ -154,7 +157,9 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var content: some View {
-        if clips.isEmpty {
+        if section == .playlists {
+            PlaylistsView()
+        } else if clips.isEmpty {
             emptyState
         } else {
             VStack(spacing: 0) {
@@ -292,12 +297,17 @@ extension LibraryView {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if !isSelecting {
+            ToolbarItem(placement: .principal) {
+                LibrarySectionPicker(section: $section)
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             if isSelecting {
                 Button("Done") { exitSelectionMode() }
                     .fontWeight(.semibold)
                     .foregroundStyle(Theme.Color.accent)
-            } else if !clips.isEmpty {
+            } else if !clips.isEmpty, section == .clips {
                 HStack(spacing: 10) {
                     Button {
                         enterSelectionMode()
@@ -440,11 +450,14 @@ extension LibraryView {
             ? try? await originalImporter.importCopy(of: urlAsset)
             : nil
 
+        let clipID = UUID()
+        let unsavedThumbnail = await ThumbnailStore.shared.save(thumbnail, for: clipID)
         let clip = DanceClip(
+            id: clipID,
             title: title,
             assetIdentifier: identifier,
             dateAdded: creationDate,
-            thumbnailData: thumbnail,
+            thumbnailData: unsavedThumbnail,
             durationSeconds: duration.isFinite ? duration : 0
         )
         clip.originalFileName = originalFileName
@@ -507,9 +520,10 @@ extension LibraryView {
         deleteConfirmation = nil
     }
 
-    /// Removes the sandboxed original + trim files for a clip. Safe to call
-    /// for legacy clips that have neither — both branches no-op when nil.
+    /// Removes the sandboxed original, trim and thumbnail files for a clip.
+    /// Safe to call for clips that have none of them.
     private func cleanupSandboxFiles(for clip: DanceClip) {
+        ThumbnailStore.shared.delete(for: clip.id)
         if let name = clip.originalFileName {
             OriginalStorage.deleteIfExists(name: name)
         }

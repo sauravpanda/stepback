@@ -14,14 +14,15 @@ final class StepBackMigrationPlanTests: XCTestCase {
         XCTAssertEqual(SchemaV3.versionIdentifier, Schema.Version(3, 0, 0))
         XCTAssertEqual(SchemaV4.versionIdentifier, Schema.Version(4, 0, 0))
         XCTAssertEqual(SchemaV5.versionIdentifier, Schema.Version(5, 0, 0))
+        XCTAssertEqual(SchemaV6.versionIdentifier, Schema.Version(6, 0, 0))
     }
 
-    func testSchemaV5ContainsExactlyTheCurrentLiveModels() {
+    func testSchemaV6ContainsExactlyTheCurrentLiveModels() {
         // The point of this test is to fail loudly when someone adds a new
         // @Model type without versioning it. New models should land as part
-        // of a SchemaV6 + migration stage, not by quietly extending V5.
-        let names = Set(SchemaV5.models.map { String(describing: $0) })
-        XCTAssertEqual(names, ["DanceClip", "Tag", "ClipSegment", "DrillTake"])
+        // of a SchemaV7 + migration stage, not by quietly extending V6.
+        let names = Set(SchemaV6.models.map { String(describing: $0) })
+        XCTAssertEqual(names, ["DanceClip", "Tag", "ClipSegment", "DrillTake", "Playlist", "PlaylistItem"])
     }
 
     func testFrozenSchemasKeepTheirEntityNames() {
@@ -32,26 +33,28 @@ final class StepBackMigrationPlanTests: XCTestCase {
             let names = Set(schema.models.map { String(describing: $0) })
             XCTAssertEqual(names, ["DanceClip", "Tag", "ClipSegment"], "\(schema)")
         }
+        let v5Names = Set(SchemaV5.models.map { String(describing: $0) })
+        XCTAssertEqual(v5Names, ["DanceClip", "Tag", "ClipSegment", "DrillTake"])
     }
 
     // MARK: - Migration plan
 
     func testMigrationPlanRegistersEverySchemaInOrder() {
         let names = StepBackMigrationPlan.schemas.map { String(describing: $0) }
-        XCTAssertEqual(names, ["SchemaV1", "SchemaV2", "SchemaV3", "SchemaV4", "SchemaV5"])
+        XCTAssertEqual(names, ["SchemaV1", "SchemaV2", "SchemaV3", "SchemaV4", "SchemaV5", "SchemaV6"])
     }
 
     func testMigrationPlanHasOneStagePerStep() {
-        XCTAssertEqual(StepBackMigrationPlan.stages.count, 4)
+        XCTAssertEqual(StepBackMigrationPlan.stages.count, 5)
     }
 
     // MARK: - End-to-end container construction
 
     func testContainerOpensWithMigrationPlan() throws {
         // Smoke test: a fresh in-memory container should construct cleanly
-        // when we route through SchemaV5 + StepBackMigrationPlan, and should
+        // when we route through SchemaV6 + StepBackMigrationPlan, and should
         // accept inserts of every live model type.
-        let schema = Schema(versionedSchema: SchemaV5.self)
+        let schema = Schema(versionedSchema: SchemaV6.self)
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let container = try ModelContainer(
             for: schema,
@@ -85,7 +88,7 @@ final class StepBackMigrationPlanTests: XCTestCase {
     /// Reopens `storeURL` at the current schema through the migration plan
     /// and returns the one clip it should contain.
     private func migratedClip(at storeURL: URL) throws -> DanceClip {
-        let schema = Schema(versionedSchema: SchemaV5.self)
+        let schema = Schema(versionedSchema: SchemaV6.self)
         let container = try ModelContainer(
             for: schema,
             migrationPlan: StepBackMigrationPlan.self,
@@ -293,7 +296,7 @@ extension StepBackMigrationPlanTests {
         defer { try? FileManager.default.removeItem(at: storeURL) }
         try writeV4Store(at: storeURL)
 
-        let schema = Schema(versionedSchema: SchemaV5.self)
+        let schema = Schema(versionedSchema: SchemaV6.self)
         func openStore() throws -> ModelContext {
             ModelContext(try ModelContainer(
                 for: schema,
@@ -321,5 +324,165 @@ extension StepBackMigrationPlanTests {
         XCTAssertEqual(takes.count, 1)
         XCTAssertEqual(takes.first?.clipTitle, "Watched")
         XCTAssertEqual(takes.first?.hits, 30)
+    }
+}
+
+// MARK: - V5 → V6
+
+extension StepBackMigrationPlanTests {
+
+    /// Writes a V5 store holding one clip with every kind of data on it,
+    /// plus a finished drill.
+    private func writeV5Store(at storeURL: URL) throws {
+        try autoreleasepool {
+            let schemaV5 = Schema(versionedSchema: SchemaV5.self)
+            let container = try ModelContainer(
+                for: schemaV5,
+                configurations: ModelConfiguration(schema: schemaV5, url: storeURL)
+            )
+            let context = ModelContext(container)
+            let clip = SchemaV5.DanceClip(title: "Drilled", assetIdentifier: "ASSET-V5")
+            clip.eventName = "Winter Jam"
+            clip.notes = "Stretch on 4"
+            clip.thumbnailData = Data([1, 2, 3])
+            clip.durationSeconds = 42
+            clip.isFavorite = true
+            clip.watchCount = 3
+            clip.lastWatchedAt = Date(timeIntervalSince1970: 1_710_000_000)
+            clip.bpm = 98
+            clip.beatTimesData = try JSONEncoder().encode([0.25, 0.85])
+            clip.firstDownbeatSeconds = 0.25
+            clip.trimmedFileName = "drilled-trim.mov"
+            clip.cloudAssetIdentifier = "CLOUD-V5"
+            let whip = SchemaV5.ClipSegment(title: "Whip", startSeconds: 3, endSeconds: 5, clip: clip)
+            whip.preferredSpeed = 0.75
+            whip.notes = "Late hand"
+            let tuck = SchemaV5.ClipSegment(title: "Tuck", startSeconds: 7, endSeconds: 9, clip: clip)
+            tuck.orderIndex = 1
+            let tag = SchemaV5.Tag(name: "Blues", colorHex: "#5FE7FF")
+            clip.tagsStorage = [tag]
+            let take = SchemaV5.DrillTake(clipTitle: "Drilled")
+            take.exerciseRaw = ListeningExercise.tapTheBeat.rawValue
+            take.clipID = clip.id
+            take.hits = 28
+            take.averageOffsetMs = -12.5
+            context.insert(clip)
+            context.insert(whip)
+            context.insert(tuck)
+            context.insert(tag)
+            context.insert(take)
+            try context.save()
+        }
+    }
+
+    private func openCurrentStore(at storeURL: URL) throws -> ModelContext {
+        let schema = Schema(versionedSchema: SchemaV6.self)
+        return ModelContext(try ModelContainer(
+            for: schema,
+            migrationPlan: StepBackMigrationPlan.self,
+            configurations: ModelConfiguration(schema: schema, url: storeURL)
+        ))
+    }
+
+    func testFrozenV5MatchesTheStoresAlreadyOnPhones() throws {
+        // Recorded from a store written by the app as shipped at V5; see
+        // the V4 version of this test for why it matters.
+        let shipped = [
+            "ClipSegment": "fnZrA1Yp6lOzKKOI5MG2uZpA67P7cecbhAQox8+BOVE=",
+            "DanceClip": "e/VICL96ZpF1Z6ogCscmHET2VdmWAlxKxGwYk/rbY84=",
+            "DrillTake": "b4IF1MB77s4zG+ZpQK3rLNTyNXlSEdw3VJWM2fx+wfM=",
+            "Tag": "rRWOMTzuut8SpqxI5jlc9WUM4lFD+SkgfNMAjo3VzTw="
+        ]
+        let storeURL = temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: storeURL) }
+        try writeV5Store(at: storeURL)
+
+        let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(
+            ofType: NSSQLiteStoreType, at: storeURL
+        )
+        let hashes = try XCTUnwrap(metadata[NSStoreModelVersionHashesKey] as? [String: Data])
+        XCTAssertEqual(hashes.mapValues { $0.base64EncodedString() }, shipped)
+    }
+
+    func testV5StoreMigratesToCurrentPreservingEverything() throws {
+        let storeURL = temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: storeURL) }
+        try writeV5Store(at: storeURL)
+
+        let context = try openCurrentStore(at: storeURL)
+        let clip = try XCTUnwrap(try context.fetch(FetchDescriptor<DanceClip>()).first)
+        XCTAssertEqual(clip.title, "Drilled")
+        XCTAssertEqual(clip.assetIdentifier, "ASSET-V5")
+        XCTAssertEqual(clip.eventName, "Winter Jam")
+        XCTAssertEqual(clip.notes, "Stretch on 4")
+        XCTAssertEqual(clip.thumbnailData, Data([1, 2, 3]))
+        XCTAssertEqual(clip.durationSeconds, 42)
+        XCTAssertTrue(clip.isFavorite)
+        XCTAssertEqual(clip.watchCount, 3)
+        XCTAssertEqual(clip.lastWatchedAt, Date(timeIntervalSince1970: 1_710_000_000))
+        XCTAssertEqual(clip.bpm, 98)
+        XCTAssertEqual(clip.beatTimes, [0.25, 0.85])
+        XCTAssertEqual(clip.firstDownbeatSeconds, 0.25)
+        XCTAssertEqual(clip.trimmedFileName, "drilled-trim.mov")
+        XCTAssertEqual(clip.cloudAssetIdentifier, "CLOUD-V5")
+        XCTAssertNil(clip.phraseConfidence, "an existing clip reads as not analysed")
+        XCTAssertEqual(clip.tags.map(\.name), ["Blues"])
+
+        let segments = clip.segments.sorted { $0.orderIndex < $1.orderIndex }
+        XCTAssertEqual(segments.map(\.title), ["Whip", "Tuck"])
+        XCTAssertEqual(segments.first?.preferredSpeed, 0.75)
+        XCTAssertEqual(segments.first?.notes, "Late hand")
+
+        let takes = try context.fetch(FetchDescriptor<DrillTake>())
+        XCTAssertEqual(takes.count, 1)
+        XCTAssertEqual(takes.first?.clipID, clip.id)
+        XCTAssertEqual(takes.first?.hits, 28)
+        XCTAssertEqual(takes.first?.averageOffsetMs, -12.5)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Playlist>()), 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<PlaylistItem>()), 0)
+    }
+
+    func testMigratedV5StoreKeepsPlaylistsAcrossReopening() throws {
+        let storeURL = temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: storeURL) }
+        try writeV5Store(at: storeURL)
+
+        try autoreleasepool {
+            let context = try openCurrentStore(at: storeURL)
+            let clip = try XCTUnwrap(try context.fetch(FetchDescriptor<DanceClip>()).first)
+            clip.phraseConfidence = 0.8
+            let playlist = Playlist(title: "Warm-up")
+            context.insert(playlist)
+            for (index, title) in ["Tuck", "Whip", "Tuck"].enumerated() {
+                let segment = try XCTUnwrap(clip.segments.first { $0.title == title })
+                context.insert(PlaylistItem(orderIndex: index, playlist: playlist, segment: segment))
+            }
+            try context.save()
+        }
+
+        let context = try openCurrentStore(at: storeURL)
+        let playlist = try XCTUnwrap(try context.fetch(FetchDescriptor<Playlist>()).first)
+        let items = playlist.items.sorted { $0.orderIndex < $1.orderIndex }
+        XCTAssertEqual(playlist.title, "Warm-up")
+        XCTAssertEqual(items.map { $0.segment?.title }, ["Tuck", "Whip", "Tuck"])
+        XCTAssertEqual(items.map { $0.clip?.title }, ["Drilled", "Drilled", "Drilled"])
+        XCTAssertEqual(items.first?.clip?.phraseConfidence, 0.8)
+    }
+
+    func testEveryModelFollowsCloudKitsRules() {
+        for entity in Schema(versionedSchema: SchemaV6.self).entities {
+            XCTAssertTrue(entity.uniquenessConstraints.isEmpty, entity.name)
+            for attribute in entity.attributes {
+                XCTAssertTrue(
+                    attribute.isOptional || attribute.defaultValue != nil,
+                    "\(entity.name).\(attribute.name) needs a default"
+                )
+                XCTAssertFalse(attribute.isUnique, "\(entity.name).\(attribute.name)")
+            }
+            for relationship in entity.relationships {
+                XCTAssertTrue(relationship.isOptional, "\(entity.name).\(relationship.name)")
+                XCTAssertNotNil(relationship.inverseName, "\(entity.name).\(relationship.name)")
+            }
+        }
     }
 }

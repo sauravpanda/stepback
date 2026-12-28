@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 // MARK: - Cell
 
@@ -76,23 +75,8 @@ struct LibraryCell: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The image is drawn as an overlay on a clear view sized to the cell
-    /// rather than laid out directly: a `scaledToFill` image reports its
-    /// *filled* size (wider than the cell for landscape video) up to the
-    /// grid, which then lets it spill over its neighbours. The clear base
-    /// only ever reports the cell's own size, and `clipped` trims the
-    /// overflow to it.
-    @ViewBuilder
     private var thumbnail: some View {
-        if let data = clip.thumbnailData, let uiImage = UIImage(data: data) {
-            Color.clear
-                .overlay {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFill()
-                }
-                .clipped()
-        } else {
+        ClipThumbnail(clip: clip) {
             Image(systemName: "film")
                 .font(.system(size: 28, weight: .light))
                 .foregroundStyle(Theme.Color.textTertiary)

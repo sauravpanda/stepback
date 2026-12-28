@@ -1,6 +1,5 @@
 import SwiftData
 import SwiftUI
-import UIKit
 
 /// The Listen tab: pick a clip, then drill your ear against its beat grid.
 ///
@@ -119,15 +118,10 @@ private struct ListeningClipRow: View {
         .background(Theme.Color.surface, in: RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius))
     }
 
-    @ViewBuilder
     private var thumbnail: some View {
         ZStack {
             Theme.Color.surfaceElevated
-            if let data = clip.thumbnailData, let uiImage = UIImage(data: data) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFill()
-            } else {
+            ClipThumbnail(clip: clip) {
                 Image(systemName: "music.note")
                     .font(.system(size: 18, weight: .light))
                     .foregroundStyle(Theme.Color.textTertiary)

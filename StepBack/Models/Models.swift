@@ -1,8 +1,8 @@
 import Foundation
 import SwiftData
 
-// These live models, with `DrillTake`, are the V5 schema shape (see Schema.swift). CloudKit
-// sync imposes three rules on every model here: no unique constraints,
+// These live models, with `DrillTake`, `Playlist` and `PlaylistItem`, are the
+// V6 schema shape (see Schema.swift). CloudKit sync imposes three rules on every model here: no unique constraints,
 // every attribute optional or defaulted, every relationship optional.
 // The optional relationship arrays sit behind non-optional computed
 // accessors so call sites never deal with `[ClipSegment]?`.
@@ -36,6 +36,9 @@ final class DanceClip: Equatable, Hashable {
     var beatTimesData: Data?
     var firstDownbeatSeconds: Double?
     var beatsPerMeasure: Int = 4
+    /// How sure the analysis is of where the phrases start. Nil means "not
+    /// analysed", which is every clip that predates the column.
+    var phraseConfidence: Double?
 
     /// Filename (in `TrimStorage.directory`) for a sandboxed trimmed copy of
     /// the original asset. When non-nil, playback resolves to this file
@@ -59,6 +62,10 @@ final class DanceClip: Equatable, Hashable {
 
     @Relationship(originalName: "tags")
     var tagsStorage: [Tag]?
+
+    /// Playlist steps that use this clip. They go when it does.
+    @Relationship(deleteRule: .cascade, inverse: \PlaylistItem.clip)
+    var playlistItemsStorage: [PlaylistItem]?
 
     var segments: [ClipSegment] {
         get { segmentsStorage ?? [] }
@@ -191,6 +198,10 @@ final class ClipSegment: Equatable, Hashable {
     var orderIndex: Int = 0
     var thumbnailData: Data?
     var clip: DanceClip?
+
+    /// Playlist steps that play this pattern. They go when it does.
+    @Relationship(deleteRule: .cascade, inverse: \PlaylistItem.segment)
+    var playlistItemsStorage: [PlaylistItem]?
 
     init(
         id: UUID = UUID(),

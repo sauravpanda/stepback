@@ -119,23 +119,11 @@ private struct RecentClipCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Drawn over a clear base for the same reason as `LibraryCell`: a
-    /// filled image reports its overflowing size to the stack otherwise.
-    @ViewBuilder
     private var thumbnail: some View {
-        if let data = clip.thumbnailData, let uiImage = UIImage(data: data) {
-            Color.clear
-                .overlay {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFill()
-                }
-                .clipped()
-        } else {
+        ClipThumbnail(clip: clip) {
             Image(systemName: "film")
                 .font(.system(size: 22, weight: .light))
                 .foregroundStyle(Theme.Color.textTertiary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

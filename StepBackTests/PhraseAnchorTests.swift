@@ -38,6 +38,23 @@ final class PhraseAnchorTests: XCTestCase {
         (0..<count).map { Double($0) * beatSeconds }
     }
 
+    /// The anchor alone, for the tests that only ask where it landed.
+    private func estimate(
+        beatTimes: [Double],
+        measureScores: [Double],
+        beatsPerMeasure: Int,
+        spectrogram: BandSpectrogram,
+        hopSeconds: Double
+    ) -> Int? {
+        PhraseAnchor.locate(
+            beatTimes: beatTimes,
+            measureScores: measureScores,
+            beatsPerMeasure: beatsPerMeasure,
+            spectrogram: spectrogram,
+            hopSeconds: hopSeconds
+        )?.beatIndex
+    }
+
     // MARK: - Novelty
 
     func testNoveltyPeaksExactlyWhereTheTextureChanges() {
@@ -87,13 +104,6 @@ final class PhraseAnchorTests: XCTestCase {
         XCTAssertEqual(PhraseAnchor.Vote(scores: [0, 0]).best, 0)
     }
 
-    func testVoteConfidence() {
-        XCTAssertEqual(PhraseAnchor.Vote(scores: [3, 1]).confidence, 2.0 / 3.0, accuracy: 1e-9)
-        XCTAssertEqual(PhraseAnchor.Vote(scores: [2, 2]).confidence, 0)
-        XCTAssertEqual(PhraseAnchor.Vote(scores: [0, 0]).confidence, 0)
-        XCTAssertEqual(PhraseAnchor.Vote(scores: [5]).confidence, 1)
-    }
-
     func testNormalisedSumsToOneAndLeavesZerosAlone() {
         XCTAssertEqual(PhraseAnchor.normalised([1, 3]), [0.25, 0.75])
         XCTAssertEqual(PhraseAnchor.normalised([0, 0]), [0, 0])
@@ -105,7 +115,7 @@ final class PhraseAnchorTests: XCTestCase {
         // Kick on every fourth beat from 0; texture changes every 32 beats
         // from beat 12. The anchor must be a bar line (≡ 0 mod 4) *and* a
         // phrase start (≡ 12 mod 32) — i.e. 12.
-        let anchor = PhraseAnchor.estimate(
+        let anchor = estimate(
             beatTimes: beatTimes(140),
             measureScores: [1, 0, 0, 0],
             beatsPerMeasure: 4,
@@ -119,7 +129,7 @@ final class PhraseAnchorTests: XCTestCase {
         // Kick on 1 and 3 is the common case and leaves the kick vote
         // split 50/50 between phases 0 and 2. Sections start on 14, which
         // is phase 2 — texture change should settle it.
-        let anchor = PhraseAnchor.estimate(
+        let anchor = estimate(
             beatTimes: beatTimes(140),
             measureScores: [1, 0, 1, 0],
             beatsPerMeasure: 4,
@@ -133,7 +143,7 @@ final class PhraseAnchorTests: XCTestCase {
         // Texture changes every 8 beats from beat 4: every 8-count start is
         // equally a boundary, so the 32 vote ties and the anchor stays on
         // the first 8-count start it found.
-        let anchor = PhraseAnchor.estimate(
+        let anchor = estimate(
             beatTimes: beatTimes(140),
             measureScores: [1, 0, 0, 0],
             beatsPerMeasure: 4,
@@ -144,7 +154,7 @@ final class PhraseAnchorTests: XCTestCase {
     }
 
     func testEstimateFallsBackToTheBarOnAShortClip() {
-        let anchor = PhraseAnchor.estimate(
+        let anchor = estimate(
             beatTimes: beatTimes(6),
             measureScores: [0, 0, 1, 0],
             beatsPerMeasure: 4,
@@ -156,7 +166,7 @@ final class PhraseAnchorTests: XCTestCase {
 
     func testEstimateFallsBackToTheEightWhenShorterThanAPhrase() {
         // Twenty-four beats: room for the 8-count vote, not the 32.
-        let anchor = PhraseAnchor.estimate(
+        let anchor = estimate(
             beatTimes: beatTimes(24),
             measureScores: [1, 0, 0, 0],
             beatsPerMeasure: 4,
@@ -168,7 +178,7 @@ final class PhraseAnchorTests: XCTestCase {
 
     func testEstimateNeedsABarOfBeats() {
         XCTAssertNil(
-            PhraseAnchor.estimate(
+            estimate(
                 beatTimes: beatTimes(3),
                 measureScores: [1, 0, 0, 0],
                 beatsPerMeasure: 4,
@@ -185,7 +195,7 @@ final class PhraseAnchorTests: XCTestCase {
             bandCount: bandCount,
             linear: [Float](repeating: 0.5, count: 140 * 10 * bandCount)
         )
-        let anchor = PhraseAnchor.estimate(
+        let anchor = estimate(
             beatTimes: beatTimes(140),
             measureScores: [0, 0, 0, 1],
             beatsPerMeasure: 4,

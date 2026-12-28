@@ -49,21 +49,38 @@ struct DrillTakeRecord: Equatable, Identifiable {
     var offsetSpreadMs: Double?
     var answer: FindTheOneResult?
 
-    /// The figure the results card led with, 0...1. For Find the One it is
+    /// The figure progress is judged by, 0...1. For Find the One it is
     /// simply 1 or 0: found it, or didn't.
+    ///
+    /// It mustn't depend on the catch window, which tightens as the user
+    /// improves (`DrillTolerance`) and would make better takes score lower.
+    /// So the phrase drills are re-marked at one fixed standard, a "good"
+    /// tap: every tap and every target is counted in the stored totals
+    /// whatever the window was, and so are the good taps, because the
+    /// window is never narrower than that.
     var headline: Double {
         switch exercise {
         case .tapTheBeat:
             PhraseScore.onBeatFraction(cleanHits: cleanHits, hits: hits, misses: misses)
         case .phraseCatcher, .countItOut:
-            PhraseScore(hits: hits, misses: misses, falsePositives: falsePositives).accuracy
+            PhraseScore(
+                hits: cleanHits,
+                misses: hits + misses - cleanHits,
+                falsePositives: hits + falsePositives - cleanHits
+            ).accuracy
         case .findTheOne:
             answer?.landedOnOne == true ? 1 : 0
         }
     }
 
-    /// Rounded the way the card shows it, so a comparison can never
-    /// disagree with the two numbers on screen.
+    /// How the take went by the window it was played with. Says whether
+    /// that window suits the user; never use it to compare takes.
+    var caughtFraction: Double {
+        PhraseScore(hits: hits, misses: misses, falsePositives: falsePositives).accuracy
+    }
+
+    /// Rounded the way the screen shows it, so a comparison can never
+    /// disagree with the two numbers in it.
     var percent: Int { DrillProgress.percent(headline) }
 }
 

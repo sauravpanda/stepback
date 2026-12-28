@@ -191,6 +191,7 @@ final class PracticePlayerViewModel: ObservableObject {
             // user placed by hand always outranks the estimate.
             if clip.firstDownbeatSeconds == nil {
                 clip.firstDownbeatSeconds = analysis.downbeatSeconds
+                clip.phraseConfidence = analysis.phraseConfidence
             }
             isAnalyzingBeats = false
             onSave()
@@ -209,6 +210,7 @@ final class PracticePlayerViewModel: ObservableObject {
         clip.bpm = nil
         clip.setBeatTimes([])
         clip.firstDownbeatSeconds = nil
+        clip.phraseConfidence = nil
         await detectBeats(for: clip, onSave: onSave)
     }
 
@@ -220,6 +222,7 @@ final class PracticePlayerViewModel: ObservableObject {
     /// downstream.
     func tapOnBeatOne(for clip: DanceClip, onSave: @escaping () -> Void) {
         clip.firstDownbeatSeconds = precisePlaybackTime
+        clip.phraseConfidence = nil
         onSave()
     }
 
@@ -258,6 +261,7 @@ final class PracticePlayerViewModel: ObservableObject {
         guard clip.hasBeatAnalysis, factor > 0 else { return }
         let rescaled = BeatGrid.rescale(beatTimes: clip.beatTimes, factor: factor)
         clip.setBeatTimes(rescaled)
+        clip.phraseConfidence = nil
         if let bpm = clip.bpm {
             clip.bpm = bpm * factor
         }

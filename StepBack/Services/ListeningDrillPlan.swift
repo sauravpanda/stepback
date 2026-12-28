@@ -43,19 +43,24 @@ struct ListeningDrillPlan: Equatable {
     /// When to stop playback — the last moment a tap could still count,
     /// plus a little headroom so the audio doesn't cut mid-tap.
     let endTime: Double
+    /// The catch window, settled when the take starts so that it can't move
+    /// under the user partway through.
+    let toleranceSeconds: Double
 
     init(
         playbackStart: Double,
         scoredStarts: [Double],
         targets: [Double]? = nil,
         revealUntil: Double,
-        endTime: Double
+        endTime: Double,
+        toleranceSeconds: Double = 0
     ) {
         self.playbackStart = playbackStart
         self.scoredStarts = scoredStarts
         self.targets = targets ?? scoredStarts
         self.revealUntil = revealUntil
         self.endTime = endTime
+        self.toleranceSeconds = toleranceSeconds
     }
 }
 
@@ -116,7 +121,8 @@ enum ListeningDrillPlanner {
             scoredStarts: scored,
             targets: targets,
             revealUntil: first,
-            endTime: min(duration, (targets.last ?? last) + shape.toleranceSeconds + tailPadding)
+            endTime: min(duration, (targets.last ?? last) + shape.toleranceSeconds + tailPadding),
+            toleranceSeconds: shape.toleranceSeconds
         )
     }
 

@@ -408,15 +408,138 @@ enum SchemaV4: VersionedSchema {
     }
 }
 
-/// V5 — the current live models in `Models.swift` and `DrillTake.swift`.
-/// One change from V4: a new `DrillTake` entity holding finished Listen
-/// drills. It has no relationship to `DanceClip`, so the three existing
-/// entities are untouched and the migration only adds a table.
+/// V5 — frozen below. One change from V4: a new `DrillTake` entity holding
+/// finished Listen drills. It has no relationship to `DanceClip`, so the
+/// three existing entities are untouched and the migration only adds a table.
 enum SchemaV5: VersionedSchema {
     static let versionIdentifier: Schema.Version = .init(5, 0, 0)
 
     static var models: [any PersistentModel.Type] {
-        [DanceClip.self, Tag.self, ClipSegment.self, DrillTake.self]
+        [SchemaV5.DanceClip.self, SchemaV5.Tag.self, SchemaV5.ClipSegment.self, SchemaV5.DrillTake.self]
+    }
+
+    // Frozen copies of the V5 shape — `Models.swift` and `DrillTake.swift`
+    // as they stood before playlists. Nothing here may ever change.
+
+    @Model
+    final class DanceClip {
+        var id: UUID = UUID()
+        var title: String = ""
+        var assetIdentifier: String = ""
+        var dateAdded: Date = Date()
+        var eventName: String?
+        var notes: String = ""
+        var thumbnailData: Data?
+        var durationSeconds: Double = 0
+        var isFavorite: Bool = false
+
+        var watchCount: Int = 0
+        var lastWatchedAt: Date?
+        var watchHeat: Double = 0
+        var hiddenFromRecentsAt: Date?
+
+        var bpm: Double?
+        var beatTimesData: Data?
+        var firstDownbeatSeconds: Double?
+        var beatsPerMeasure: Int = 4
+
+        var trimmedFileName: String?
+        var originalFileName: String?
+        var cloudAssetIdentifier: String?
+
+        @Relationship(deleteRule: .cascade, originalName: "segments", inverse: \SchemaV5.ClipSegment.clip)
+        var segmentsStorage: [SchemaV5.ClipSegment]?
+
+        @Relationship(originalName: "tags")
+        var tagsStorage: [SchemaV5.Tag]?
+
+        init(id: UUID = UUID(), title: String, assetIdentifier: String) {
+            self.id = id
+            self.title = title
+            self.assetIdentifier = assetIdentifier
+        }
+    }
+
+    @Model
+    final class Tag {
+        var id: UUID = UUID()
+        var name: String = ""
+        var colorHex: String = ""
+
+        @Relationship(originalName: "clips", inverse: \SchemaV5.DanceClip.tagsStorage)
+        var clipsStorage: [SchemaV5.DanceClip]?
+
+        init(id: UUID = UUID(), name: String, colorHex: String) {
+            self.id = id
+            self.name = name
+            self.colorHex = colorHex
+        }
+    }
+
+    @Model
+    final class ClipSegment {
+        var id: UUID = UUID()
+        var title: String = ""
+        var startSeconds: Double = 0
+        var endSeconds: Double = 0
+        var preferredSpeed: Double = 1.0
+        var notes: String = ""
+        var dateAdded: Date = Date()
+        var orderIndex: Int = 0
+        var thumbnailData: Data?
+        var clip: SchemaV5.DanceClip?
+
+        init(
+            id: UUID = UUID(),
+            title: String,
+            startSeconds: Double,
+            endSeconds: Double,
+            clip: SchemaV5.DanceClip? = nil
+        ) {
+            self.id = id
+            self.title = title
+            self.startSeconds = startSeconds
+            self.endSeconds = endSeconds
+            self.clip = clip
+        }
+    }
+
+    @Model
+    final class DrillTake {
+        var id: UUID = UUID()
+        var date: Date = Date()
+        var exerciseRaw: String = ""
+        var clipID: UUID?
+        var clipTitle: String = ""
+        var playbackSpeed: Double?
+        var hits: Int = 0
+        var misses: Int = 0
+        var falsePositives: Int = 0
+        var perfectHits: Int = 0
+        var goodHits: Int = 0
+        var averageOffsetMs: Double?
+        var offsetSpreadMs: Double?
+        var answerCount: Int?
+        var answerOffsetMs: Double?
+
+        init(clipTitle: String) {
+            self.clipTitle = clipTitle
+        }
+    }
+}
+
+/// V6 — the current live models in `Models.swift`, `DrillTake.swift` and
+/// `Playlist.swift`. Two changes from V5: new `Playlist` and `PlaylistItem`
+/// entities, with optional inverses on `ClipSegment` and `DanceClip`, and an
+/// optional `DanceClip.phraseConfidence` where nil means "not analysed".
+enum SchemaV6: VersionedSchema {
+    static let versionIdentifier: Schema.Version = .init(6, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            DanceClip.self, Tag.self, ClipSegment.self, DrillTake.self,
+            Playlist.self, PlaylistItem.self
+        ]
     }
 }
 
@@ -425,15 +548,18 @@ enum SchemaV5: VersionedSchema {
 /// Every stage is lightweight. V1 → V2: additive optional column,
 /// relationship renames declared through `originalName`, optionality
 /// loosening. V2 → V3: one additive defaulted column. V3 → V4: additive
-/// defaulted and optional columns. V4 → V5: one new entity. Nothing that
-/// needs a custom stage.
+/// defaulted and optional columns. V4 → V5: one new entity. V5 → V6: two
+/// new entities and one optional column. Nothing that needs a custom stage.
 enum StepBackMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self]
+        [
+            SchemaV1.self, SchemaV2.self, SchemaV3.self,
+            SchemaV4.self, SchemaV5.self, SchemaV6.self
+        ]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6]
     }
 
     static let migrateV1toV2 = MigrationStage.lightweight(
@@ -454,5 +580,10 @@ enum StepBackMigrationPlan: SchemaMigrationPlan {
     static let migrateV4toV5 = MigrationStage.lightweight(
         fromVersion: SchemaV4.self,
         toVersion: SchemaV5.self
+    )
+
+    static let migrateV5toV6 = MigrationStage.lightweight(
+        fromVersion: SchemaV5.self,
+        toVersion: SchemaV6.self
     )
 }

@@ -18,6 +18,8 @@ final class NowPlayingController {
     private var commandHandlers: [Any] = []
     private var cancellables: Set<AnyCancellable> = []
     private var rateObservation: NSKeyValueObservation?
+    private var artwork: UIImage?
+    private var artworkTask: Task<Void, Never>?
 
     init(player: AVPlayer, clip: DanceClip) {
         self.player = player
@@ -30,6 +32,20 @@ final class NowPlayingController {
             Task { @MainActor in self?.updateInfo() }
         }
         updateInfo()
+        loadArtwork()
+    }
+
+    /// The artwork comes off disk, so it joins the lock screen a moment
+    /// after the title does.
+    private func loadArtwork() {
+        guard artwork == nil, let clip else { return }
+        artworkTask?.cancel()
+        artworkTask = Task { [weak self] in
+            let image = await ThumbnailStore.shared.image(for: clip)
+            guard !Task.isCancelled, let self, let image else { return }
+            artwork = image
+            updateInfo()
+        }
     }
 
     func deactivate() {
@@ -43,6 +59,8 @@ final class NowPlayingController {
         commandHandlers.removeAll()
         rateObservation?.invalidate()
         rateObservation = nil
+        artworkTask?.cancel()
+        artworkTask = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -62,9 +80,8 @@ final class NowPlayingController {
         }
         info[MPNowPlayingInfoPropertyPlaybackRate] = Double(player.rate)
 
-        if let data = clip.thumbnailData, let image = UIImage(data: data) {
-            let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-            info[MPMediaItemPropertyArtwork] = artwork
+        if let artwork {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
         }
 
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

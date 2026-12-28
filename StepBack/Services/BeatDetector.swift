@@ -11,11 +11,15 @@ struct BeatAnalysis: Equatable {
     /// aren't enough beats to judge. A guess, not gospel — the UI always
     /// leaves the user a way to nudge it.
     let downbeatSeconds: Double?
+    /// How likely `downbeatSeconds` is to be a true phrase start, 0...1.
+    /// Nil when there is no guess to score. See `PhraseConfidence`.
+    let phraseConfidence: Double?
 
-    init(bpm: Double, beatTimes: [Double], downbeatSeconds: Double? = nil) {
+    init(bpm: Double, beatTimes: [Double], downbeatSeconds: Double? = nil, phraseConfidence: Double? = nil) {
         self.bpm = bpm
         self.beatTimes = beatTimes
         self.downbeatSeconds = downbeatSeconds
+        self.phraseConfidence = phraseConfidence
     }
 }
 
@@ -110,17 +114,18 @@ enum BeatDetector {
             beatTimes: tracked.beatTimes,
             hopSeconds: hopSeconds,
             beatsPerMeasure: beatsPerMeasure
-        )
+        ).flatMap { tracked.beatTimes.indices.contains($0.beatIndex) ? $0 : nil }
         return BeatAnalysis(
             bpm: tracked.bpm,
             beatTimes: tracked.beatTimes,
-            downbeatSeconds: anchor.flatMap { tracked.beatTimes.indices.contains($0) ? tracked.beatTimes[$0] : nil }
+            downbeatSeconds: anchor.map { tracked.beatTimes[$0.beatIndex] },
+            phraseConfidence: anchor?.confidence
         )
     }
 
     // MARK: - Audio extraction
 
-    private static func extractMonoFloatSamples(from asset: AVAsset) async throws -> [Float] {
+    static func extractMonoFloatSamples(from asset: AVAsset) async throws -> [Float] {
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         guard let track = tracks.first else { throw BeatDetectorError.noAudioTrack }
 
@@ -313,7 +318,7 @@ extension BeatDetector {
 
 extension BeatDetector {
 
-    /// Index of the beat to count from, or nil when there is no kick energy
+    /// The beat to count from, or nil when there is no kick energy
     /// anywhere on the grid to judge the bar by — silence, or audio with no
     /// low end at all. `estimateTempo` will still have produced a grid from
     /// a flat envelope, so without this the caller would get a confidently
@@ -324,7 +329,7 @@ extension BeatDetector {
         beatTimes: [Double],
         hopSeconds: Double,
         beatsPerMeasure: Int
-    ) -> Int? {
+    ) -> PhraseAnchor.Placement? {
         guard let kick = downbeatPhaseScores(
             lowBandOnsets: features.lowBand,
             beatTimes: beatTimes,
@@ -333,7 +338,7 @@ extension BeatDetector {
         ) else {
             return nil
         }
-        return PhraseAnchor.estimate(
+        return PhraseAnchor.locate(
             beatTimes: beatTimes,
             measureScores: kick,
             beatsPerMeasure: beatsPerMeasure,

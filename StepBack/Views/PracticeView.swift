@@ -342,6 +342,7 @@ extension PracticeView {
                         .padding(10)
                     }
                 }
+                .ghostRecordingEntry(vm: vm, clip: clip)
 
                 if !controlsHidden {
                     controls
