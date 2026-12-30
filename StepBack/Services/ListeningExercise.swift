@@ -71,6 +71,14 @@ enum ListeningExercise: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Whether a take hides the count because finding it is the exercise.
+    var hidesCount: Bool {
+        switch self {
+        case .findTheOne, .countItOut: true
+        case .tapTheBeat, .phraseCatcher: false
+        }
+    }
+
     /// Whether every beat inside the take is a target, rather than only the
     /// phrase starts. Only Tap the Beat asks about the beat itself.
     var gradesEveryBeat: Bool {

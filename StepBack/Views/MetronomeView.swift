@@ -25,7 +25,7 @@ struct MetronomeView: View {
                     countBlock
                     tempoBlock
                     HStack {
-                        SubdivisionMenu(selection: subdivision, phrasing: MetronomeLoop.phrasing) { picked in
+                        SubdivisionMenu(selection: subdivision) { picked in
                             subdivisionRaw = picked.rawValue
                             restartIfPlaying()
                         }
@@ -88,8 +88,7 @@ struct MetronomeView: View {
                     countLength: PhraseAnchor.countLength,
                     subdivision: subdivision,
                     isRevealed: true,
-                    time: elapsed,
-                    phrasing: MetronomeLoop.phrasing
+                    time: elapsed
                 )
             }
         }
@@ -174,11 +173,22 @@ struct MetronomeView: View {
 
     @ViewBuilder
     private var hint: some View {
-        if subdivision == .swung {
-            Text("Count in twos: 1 & a 2, 3 & a 4. Step on every number and on the pink \"a\" — the \"&\" stays silent. Keep the \"a\" late, close to the next number.")
+        if let hintText {
+            Text(hintText)
                 .font(Theme.Font.caption)
                 .foregroundStyle(Theme.Color.textTertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var hintText: String? {
+        switch subdivision {
+        case .eighth:
+            "Count in twos: 1 & 2, 3 & 4. The \"&\" falls halfway between the two numbers of a pair, and nothing falls between 2 and 3."
+        case .swung:
+            "Count in twos: 1 & a 2, 3 & a 4. Step on every number and on the pink \"a\" — the \"&\" stays silent. Keep the \"a\" late, close to the next number."
+        case .quarter, .triplet, .sixteenth:
+            nil
         }
     }
 

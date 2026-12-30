@@ -42,6 +42,21 @@ final class MetronomeLoopTests: XCTestCase {
         }
     }
 
+    func testEighthLoopClicksTheAndOnlyInsideEachPair() {
+        let samples = MetronomeLoop.samples(
+            bpm: 60, subdivision: .eighth, beatsPerLoop: 8, sampleRate: sampleRate, gain: 0.9
+        )
+        for beat in 0..<8 {
+            XCTAssertGreaterThan(energy(samples, at: Double(beat)), 0, "expected a click on \(beat + 1)")
+            let half = energy(samples, at: Double(beat) + 0.5)
+            if beat.isMultiple(of: 2) {
+                XCTAssertGreaterThan(half, 0, "expected an & after \(beat + 1)")
+            } else {
+                XCTAssertEqual(half, 0, "nothing falls between \(beat + 1) and the next pair")
+            }
+        }
+    }
+
     func testLoopIsEmptyForNonsenseInput() {
         XCTAssertTrue(
             MetronomeLoop.samples(bpm: 0, subdivision: .swung, beatsPerLoop: 8, sampleRate: sampleRate, gain: 1).isEmpty
@@ -62,8 +77,7 @@ final class MetronomeLoopTests: XCTestCase {
                 beatTimes: (0...8).map { Double($0) * period },
                 subdivision: subdivision,
                 anchor: 0,
-                beatsPerMeasure: 8,
-                phrasing: MetronomeLoop.phrasing
+                beatsPerMeasure: 8
             )
             // The closing beat is the next pass's 1.
             let onePass = plan.times.dropLast()
@@ -77,8 +91,7 @@ final class MetronomeLoopTests: XCTestCase {
                     in: window,
                     subdivision: subdivision,
                     anchorIndex: lane.anchorIndex,
-                    countLength: 8,
-                    phrasing: MetronomeLoop.phrasing
+                    countLength: 8
                 ).map(\.time)
                 let expected = heard.filter(window.contains)
                 XCTAssertEqual(drawn.count, expected.count, "\(subdivision.rawValue) at \(elapsed)s")

@@ -87,7 +87,7 @@ struct CountLane: View {
     /// numbers and no accent on the 1, so the count stays yours to keep.
     let isRevealed: Bool
     let time: Double
-    var phrasing: SwingPhrasing = .everyBeat
+    var phrasing: CountPhrasing = .pairs
 
     /// Weighted forward, like the Practice lane: what's coming is what
     /// you're aiming for. 2.4s is about five beats at 120 BPM.
@@ -246,7 +246,7 @@ enum CountLaneGeometry {
         subdivision: CountSubdivision,
         anchorIndex: Int?,
         countLength: Int,
-        phrasing: SwingPhrasing = .everyBeat
+        phrasing: CountPhrasing = .pairs
     ) -> [CountLaneMark] {
         let visible = BeatLaneGeometry.visibleIndices(
             beatTimes: beatTimes,
@@ -267,7 +267,7 @@ enum CountLaneGeometry {
             }
             guard index + 1 < beatTimes.count else { continue }
             let span = beatTimes[index + 1] - beat
-            let beatsFromOne = index - (anchorIndex ?? 0)
+            let beatsFromOne = anchorIndex.map { index - $0 }
             for slot in 1..<max(1, subdivision.perBeat)
             where subdivision.isAudible(slot: slot, beatsFromOne: beatsFromOne, phrasing: phrasing) {
                 let slotTime = beat + span * Double(slot) / Double(subdivision.perBeat)
@@ -497,12 +497,58 @@ struct AnalyzingBanner: View {
     }
 }
 
+// MARK: - Around the counter
+
+/// The row above the count: the tempo, once known, or that it's being
+/// worked out.
+struct CounterHeader: View {
+    let bpm: Double?
+    let isAnalyzing: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let bpm, bpm > 0 {
+                Text("\(Int(bpm.rounded())) BPM")
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                    .foregroundStyle(Theme.Color.accent)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Theme.Color.accentSoft, in: Capsule())
+            }
+            if isAnalyzing {
+                AnalyzingBanner()
+            }
+            Spacer()
+        }
+        // Pinned: this row is empty before analysis lands and gains a chip
+        // afterwards, which would otherwise jog the whole screen down the
+        // moment the beat grid arrives.
+        .frame(height: 30)
+    }
+}
+
+/// Where the playhead is and how long the clip runs, under the scrubber.
+struct ScrubberTimes: View {
+    let position: Double
+    let duration: Double
+
+    var body: some View {
+        HStack {
+            Text(LibraryFormatter.position(position))
+            Spacer()
+            Text(LibraryFormatter.duration(duration))
+        }
+        .font(Theme.Font.timestamp)
+        .foregroundStyle(Theme.Color.textTertiary)
+    }
+}
+
 // MARK: - Subdivision picker
 
 /// Chooses how finely the count is spoken and clicked.
 struct SubdivisionMenu: View {
     let selection: CountSubdivision
-    var phrasing: SwingPhrasing = .everyBeat
+    var phrasing: CountPhrasing = .pairs
     let onSelect: (CountSubdivision) -> Void
 
     var body: some View {
