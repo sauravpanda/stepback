@@ -11,8 +11,9 @@ import Foundation
 /// `swung` is the WCS triple: the beat splits in three like `triplet`, but
 /// the middle third is silent, so what you hear and step is "1 . a 2" —
 /// a long step, then a short late "a" pulled toward the next beat. Its whole
-/// point is to stop the "a" drifting forward onto a straight "&". Which
-/// beats get that "a" is up to `SwingPhrasing`.
+/// point is to stop the "a" drifting forward onto a straight "&".
+///
+/// `eighth` and `swung` are counted in twos; see `CountPhrasing`.
 enum CountSubdivision: String, CaseIterable, Identifiable {
     case quarter
     case eighth
@@ -34,12 +35,21 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Whether this count is one danced in twos, so that `CountPhrasing`
+    /// makes a difference to it.
+    var isPaired: Bool {
+        switch self {
+        case .eighth, .swung: true
+        case .quarter, .triplet, .sixteenth: false
+        }
+    }
+
     /// Menu label, written the way it is counted.
-    var label: String {
+    func label(_ phrasing: CountPhrasing = .pairs) -> String {
         switch self {
         case .quarter: "1 2 3 4"
-        case .eighth: "1 & 2 &"
-        case .swung: "1 (&) a 2"
+        case .eighth: phrasing == .pairs ? "1 & 2  3 & 4" : "1 & 2 &"
+        case .swung: phrasing == .pairs ? "1 & a 2  3 & a 4" : "1 (&) a 2"
         case .triplet: "1 trip let"
         case .sixteenth: "1 e & a"
         }
@@ -55,20 +65,17 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
         self == .swung ? 2 : nil
     }
 
-    /// Menu label for a count phrased by `phrasing`.
-    func label(_ phrasing: SwingPhrasing) -> String {
-        self == .swung && phrasing == .pairs ? "1 & a 2  3 & a 4" : label
-    }
-
     /// Whether anything sounds on `slot` of the beat `beatsFromOne` beats
-    /// after (or, negative, before) a "1". Slot 0 is the beat itself.
+    /// after (or, negative, before) a "1". Slot 0 is the beat itself. With
+    /// no "1" to count from (nil) there is no telling odd from even, so
+    /// every beat is subdivided rather than half of them at a guess.
     ///
     /// The click and the count lane both ask this, so what is heard and
     /// what is drawn can't disagree.
-    func isAudible(slot: Int, beatsFromOne: Int, phrasing: SwingPhrasing) -> Bool {
+    func isAudible(slot: Int, beatsFromOne: Int?, phrasing: CountPhrasing) -> Bool {
         if slot == 0 { return true }
         if silentSlots.contains(slot) { return false }
-        guard self == .swung, phrasing == .pairs else { return true }
+        guard isPaired, phrasing == .pairs, let beatsFromOne else { return true }
         // An even distance from the 1 is an odd count: 1, 3, 5 or 7.
         return beatsFromOne.isMultiple(of: 2)
     }
@@ -89,14 +96,22 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
     }
 }
 
-/// Which beats the swung count subdivides. The other counts ignore it.
-enum SwingPhrasing {
-    /// "1 a 2 a 3 a": an "a" after every beat.
-    case everyBeat
-    /// "1 & a 2, 3 & a 4": counted in twos, the way a triple step is
-    /// danced. The "a" only leads from an odd count into the even one, and
+/// Which beats a paired count subdivides. The other counts ignore it.
+enum CountPhrasing {
+    /// "1 & 2, 3 & 4": counted in twos, the way a triple step is danced.
+    /// The "&" or "a" only leads from an odd count into the even one, and
     /// nothing falls between 2 and 3, 4 and 5, 6 and 7, or 8 and 1.
     case pairs
+    /// "1 & 2 & 3 &": the same after every beat, which says nothing about
+    /// where the 1 is. Only for when that isn't known, or is the question.
+    case everyBeat
+
+    /// How a song is counted. `drill` is the one open, if any: the pairs
+    /// tell odd counts from even, which would help answer a drill that
+    /// hides the count and scores you on finding it.
+    static func forSong(hasOne: Bool, drill: ListeningExercise?) -> CountPhrasing {
+        hasOne && drill?.hidesCount != true ? .pairs : .everyBeat
+    }
 }
 
 /// The clicks to mix for a subdivision, with each one's tier.
@@ -134,10 +149,11 @@ extension PhraseGrid {
 
     /// Lays out the metronome for `subdivision`: every slot of every beat
     /// except the silent ones, with downbeats every `beatsPerMeasure` beats
-    /// counted from the click nearest `anchor`.
+    /// counted from the beat nearest `anchor`.
     ///
-    /// With `.pairs` phrasing the anchor is also what makes a count odd or
-    /// even, so it has to be a beat counted "1".
+    /// The anchor is also what makes a count odd or even, so it has to be a
+    /// "1". It goes to the nearest *beat*, as the count lane's does: a "1"
+    /// tapped by ear can fall closer to an "&" than to the beat it meant.
     ///
     /// Silent slots are dropped *after* tiers are assigned, so removing them
     /// can't shift which click counts as the downbeat.
@@ -146,12 +162,12 @@ extension PhraseGrid {
         subdivision: CountSubdivision,
         anchor: Double?,
         beatsPerMeasure: Int,
-        phrasing: SwingPhrasing = .everyBeat
+        phrasing: CountPhrasing = .pairs
     ) -> ClickPlan {
         let perBeat = subdivision.perBeat
         let slots = subdivide(beatTimes: beatTimes, perBeat: perBeat)
         let measureStride = max(1, beatsPerMeasure) * perBeat
-        let anchorIndex = BeatGrid.nearestBeatIndex(to: anchor ?? 0, in: slots) ?? 0
+        let anchorIndex = (BeatGrid.nearestBeatIndex(to: anchor ?? 0, in: beatTimes) ?? 0) * perBeat
 
         var plan = ClickPlan()
         for (index, time) in slots.enumerated() {
@@ -159,7 +175,7 @@ extension PhraseGrid {
             // so slots before the anchor are classified the same way.
             let offset = index - anchorIndex
             let slot = ((offset % perBeat) + perBeat) % perBeat
-            let beatsFromOne = (offset - slot) / perBeat
+            let beatsFromOne = anchor == nil ? nil : (offset - slot) / perBeat
             guard subdivision.isAudible(slot: slot, beatsFromOne: beatsFromOne, phrasing: phrasing) else { continue }
             let clickIndex = plan.times.count
             plan.times.append(time)

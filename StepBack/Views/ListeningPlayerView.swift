@@ -34,6 +34,8 @@ struct ListeningPlayerView: View {
     /// once the player has moved off it.
     @State private var clickTrackURL: URL?
     @State private var isSwitchingAudio = false
+    /// Set when the count or the 1 changes, until the click has caught up.
+    @State private var clickIsStale = false
     @State private var drillsShown = false
     /// Opens on the bottom rung of the ladder: someone who can't yet hear
     /// the beat should meet the beat first, not the phrase.
@@ -103,6 +105,8 @@ struct ListeningPlayerView: View {
                         onStart: startDrill,
                         onTap: recordDrillTap
                     )
+                    // A take started now would lose its place to the swap.
+                    .disabled(isSwitchingAudio)
                     DrillTakeFooter(run: run, take: savedTake, bpm: clip.bpm ?? 0)
                 }
                 if let error = vm.loadError ?? vm.analysisError {
@@ -133,6 +137,9 @@ struct ListeningPlayerView: View {
             MetronomeMixer.discardClickTrack(at: clickTrackURL)
             clickTrackURL = nil
         }
+        .onChange(of: phrasing) {
+            if subdivision.isPaired { Task { await refreshClickTrackIfOn() } }
+        }
         .onChange(of: vm.currentTime) { old, now in
             run.notePlayhead(from: old, to: now)
             guard run.hasRunOut(at: now) else { return }
@@ -159,24 +166,7 @@ struct ListeningPlayerView: View {
 
     private func counterContent(at time: Double) -> some View {
         VStack(spacing: 10) {
-            HStack(spacing: 8) {
-                if let bpm = clip.bpm, bpm > 0 {
-                    Text("\(Int(bpm.rounded())) BPM")
-                        .font(.system(.footnote, design: .rounded, weight: .bold))
-                        .foregroundStyle(Theme.Color.accent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Theme.Color.accentSoft, in: Capsule())
-                }
-                if vm.isAnalyzingBeats {
-                    AnalyzingBanner()
-                }
-                Spacer()
-            }
-            // Pinned: this row is empty before analysis lands and gains a
-            // chip afterwards, which would otherwise jog the whole screen
-            // down the moment the beat grid arrives.
-            .frame(height: 30)
+            CounterHeader(bpm: clip.bpm, isAnalyzing: vm.isAnalyzingBeats)
             PhraseCounter(
                 position: countPosition(at: time),
                 phraseLength: Self.countLength,
@@ -189,7 +179,8 @@ struct ListeningPlayerView: View {
                 countLength: Self.countLength,
                 subdivision: subdivision,
                 isRevealed: counterRevealed,
-                time: time
+                time: time,
+                phrasing: phrasing
             )
         }
         .frame(maxWidth: .infinity)
@@ -208,13 +199,7 @@ struct ListeningPlayerView: View {
                 energyProfile: energyProfile,
                 onSeek: vm.seek
             )
-            HStack {
-                Text(LibraryFormatter.position(vm.currentTime))
-                Spacer()
-                Text(LibraryFormatter.duration(vm.duration))
-            }
-            .font(Theme.Font.timestamp)
-            .foregroundStyle(Theme.Color.textTertiary)
+            ScrubberTimes(position: vm.currentTime, duration: vm.duration)
         }
     }
 
@@ -250,7 +235,7 @@ struct ListeningPlayerView: View {
     private var playbackSettings: some View {
         HStack(spacing: 8) {
             SpeedMenuButton(selected: vm.speed, onSelect: vm.setSpeed)
-            SubdivisionMenu(selection: subdivision) { picked in
+            SubdivisionMenu(selection: subdivision, phrasing: phrasing) { picked in
                 subdivisionRaw = picked.rawValue
                 Task { await refreshClickTrackIfOn() }
             }
@@ -258,7 +243,6 @@ struct ListeningPlayerView: View {
             Spacer()
         }
     }
-
 }
 
 // MARK: - Derived state
@@ -286,6 +270,12 @@ private extension ListeningPlayerView {
         CountSubdivision(rawValue: subdivisionRaw) ?? .quarter
     }
 
+    /// Settled when a drill is opened, not when a take starts: re-cutting
+    /// the click stops the music, which mustn't happen during a take.
+    var phrasing: CountPhrasing {
+        .forSong(hasOne: clip.firstDownbeatSeconds != nil, drill: drillsShown ? exercise : nil)
+    }
+
     /// The beat counted "1" that the count lane numbers from.
     var countAnchorIndex: Int? {
         guard let anchor = clip.firstDownbeatSeconds else { return nil }
@@ -311,7 +301,6 @@ private extension ListeningPlayerView {
         case .countItOut: return run.plan.map { vm.currentTime < $0.revealUntil } ?? true
         }
     }
-
 }
 
 // MARK: - Loading and analysis
@@ -421,34 +410,49 @@ private extension ListeningPlayerView {
             configureBeatPulse()
             return
         }
-        if await !installClickTrack() {
+        if await !catchUpClickTrack() {
             metronomeOn = false
         }
         configureBeatPulse()
     }
 
-    /// Re-renders the click when the subdivision changes, but only while it
-    /// is actually audible — no point rebuilding the asset for a setting the
-    /// user can't currently hear.
+    /// Re-renders the click when the count or the 1 changes, but only while
+    /// it is audible — no point rebuilding the asset for a silent setting.
     func refreshClickTrackIfOn() async {
         guard metronomeOn else { return }
+        clickIsStale = true
+        // A render already under way goes round again before it finishes.
+        guard !isSwitchingAudio else { return }
         isSwitchingAudio = true
         defer { isSwitchingAudio = false }
-        await installClickTrack()
+        await catchUpClickTrack()
         configureBeatPulse()
+    }
+
+    /// Renders until the click matches the count on screen. One at a time:
+    /// nudging the 1 twice quickly would otherwise race two renders, and the
+    /// older could land last and leave the click paired the wrong way round.
+    @discardableResult
+    func catchUpClickTrack() async -> Bool {
+        var installed = false
+        repeat {
+            clickIsStale = false
+            installed = await installClickTrack()
+        } while clickIsStale
+        return installed
     }
 
     /// Composes the click at the chosen subdivision.
     ///
     /// The stored grid is left alone — subdivisions are expanded only for
     /// the click, so drills and step timing keep scoring against real beats.
-    @discardableResult
     func installClickTrack() async -> Bool {
         let plan = PhraseGrid.clickPlan(
             beatTimes: clip.beatTimes,
             subdivision: subdivision,
             anchor: clip.firstDownbeatSeconds,
-            beatsPerMeasure: clip.beatsPerMeasure
+            beatsPerMeasure: clip.beatsPerMeasure,
+            phrasing: phrasing
         )
 
         // Captured out of the transform so the previous file can be
