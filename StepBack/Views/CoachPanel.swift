@@ -78,6 +78,8 @@ struct CoachPanel: View {
     /// Start of the loop this panel last set, so closing clears that loop
     /// but never one the user placed with A and B.
     @State private var ownLoopStart: Double?
+    /// The phrase change being looped, for stepping to the one beside it.
+    @State private var activePhrase: Double?
 
     private var shown: [CoachMoment] {
         moments.filter { filter == nil || $0.kind == filter }
@@ -116,8 +118,8 @@ struct CoachPanel: View {
                 Text("Overview").tag(Page.overview)
             }
             .pickerStyle(.segmented)
-            headerButton("chevron.up", label: "Previous moment") { step(-1) }
-            headerButton("chevron.down", label: "Next moment") { step(1) }
+            headerButton("chevron.up", label: page == .song ? "Previous phrase change" : "Previous moment") { step(-1) }
+            headerButton("chevron.down", label: page == .song ? "Next phrase change" : "Next moment") { step(1) }
             headerButton("xmark.circle.fill", label: "Close coach notes") {
                 if let ownLoopStart, vm.loopStart == ownLoopStart { vm.clearLoop() }
                 onClose()
@@ -203,7 +205,7 @@ struct CoachPanel: View {
                 currentTime: vm.currentTime,
                 duration: vm.duration,
                 onSeek: vm.seek(to:),
-                onPlay: playExample
+                onPlay: playPhrase
             )
         }
     }
@@ -261,12 +263,19 @@ struct CoachPanel: View {
 
     private func play(_ moment: CoachMoment) {
         activeID = moment.id
+        activePhrase = nil
         loop(moment.loopRange(clipDuration: vm.duration))
     }
 
     private func playExample(_ time: Double) {
         activeID = nil
+        activePhrase = nil
         loop(CoachMoment.loopRange(from: time, to: time + 4, clipDuration: vm.duration))
+    }
+
+    private func playPhrase(_ time: Double) {
+        playExample(time)
+        activePhrase = time
     }
 
     private func loop(_ range: ClosedRange<Double>) {
@@ -276,21 +285,30 @@ struct CoachPanel: View {
         vm.play()
     }
 
-    /// Next or previous from the active moment, or from the playhead when
-    /// none is active.
+    /// Next or previous moment, or phrase change on the Song page.
     private func step(_ offset: Int) {
-        page = .moments
-        let list = shown
-        guard !list.isEmpty else { return }
-        let target: Int
-        if let current = list.firstIndex(where: { $0.id == activeID }) {
-            target = current + offset
-        } else if offset > 0 {
-            target = list.firstIndex { $0.start >= vm.currentTime } ?? list.count - 1
+        if page == .song, let song = report.song?.shifted(onto: timeline) {
+            let times = song.phrases.map(\.time)
+            let active = vm.loopStart == ownLoopStart ? times.firstIndex { $0 == activePhrase } : nil
+            if let target = stepTarget(offset, in: times, active: active) { playPhrase(times[target]) }
         } else {
-            target = list.lastIndex { $0.start < vm.currentTime } ?? 0
+            page = .moments
+            let list = shown
+            let active = list.firstIndex { $0.id == activeID }
+            if let target = stepTarget(offset, in: list.map(\.start), active: active) { play(list[target]) }
         }
-        guard list.indices.contains(target) else { return }
-        play(list[target])
+    }
+
+    /// From the active entry, or from the playhead when none is active.
+    private func stepTarget(_ offset: Int, in starts: [Double], active: Int?) -> Int? {
+        let target: Int
+        if let active {
+            target = active + offset
+        } else if offset > 0 {
+            target = starts.firstIndex { $0 >= vm.currentTime } ?? starts.count - 1
+        } else {
+            target = starts.lastIndex { $0 < vm.currentTime } ?? 0
+        }
+        return starts.indices.contains(target) ? target : nil
     }
 }

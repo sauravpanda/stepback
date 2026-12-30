@@ -39,18 +39,20 @@ struct PracticeView: View {
     @AppStorage(SettingsKeys.showTrimTools) private var showTrimTools = false
     @StateObject private var poseCoordinator: PoseStreamCoordinator
     @ObservedObject var coachFeedback = CoachFeedbackStore.shared
-    @State var coachPanelOpen = false
+    @State var coachPanelOpen: Bool
 
     init(
         clip: DanceClip,
         neighbors: ClipNeighbors = .none,
         onOpenNeighbor: ((DanceClip, PlayerSwipe.Direction) -> Void)? = nil,
-        autoplay: Bool = false
+        autoplay: Bool = false,
+        showsCoachNotes: Bool = false
     ) {
         self.clip = clip
         self.neighbors = neighbors
         self.onOpenNeighbor = onOpenNeighbor
         self.autoplay = autoplay
+        _coachPanelOpen = State(initialValue: showsCoachNotes)
         // Share a single AVPlayer between the view model and the pose
         // coordinator so the coordinator's video output reads frames from
         // the *same* item the user is watching.

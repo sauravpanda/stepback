@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings screen for coach feedback: bring in the analyzer's file, see
+/// Where coach feedback comes from: bring in the analyzer's file, see
 /// which clips it covers, and pull the missing videos in from Photos.
 struct CoachFeedbackView: View {
 

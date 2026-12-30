@@ -51,6 +51,24 @@ struct CoachSong: Codable, Equatable {
         (phrases.filter { $0.acknowledged == true }.count, phrases.filter { $0.acknowledged != nil }.count)
     }
 
+    /// The phrase playing at `time`; nil before the first one starts.
+    func phrase(at time: Double) -> Phrase? {
+        phrases.last { $0.time <= time }
+    }
+
+    /// Whole counts left until the next phrase change: 1 on the last count
+    /// before it. Nil once the last change has passed.
+    func countsToNextPhrase(at time: Double) -> Int? {
+        guard bpm > 0, let next = phrases.first(where: { $0.time > time }) else { return nil }
+        return Int(((next.time - time) * bpm / 60).rounded(.up))
+    }
+
+    /// True for the first two counts of a phrase, when marking it shows.
+    func isPhraseChange(at time: Double) -> Bool {
+        guard bpm > 0, let current = phrase(at: time) else { return false }
+        return time - current.time < 120 / bpm
+    }
+
     func shifted(onto timeline: CoachFeedbackMatcher.Timeline) -> CoachSong {
         func move(_ time: Double) -> Double? {
             CoachFeedbackMatcher.shift([time], onto: timeline).first

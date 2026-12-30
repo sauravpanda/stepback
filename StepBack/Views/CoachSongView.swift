@@ -114,15 +114,25 @@ struct CoachSongPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(headline)
-                .font(.system(.caption, design: .rounded, weight: .semibold))
-                .foregroundStyle(Theme.Color.textSecondary)
+            VStack(alignment: .leading, spacing: 2) {
+                cue
+                Text(headline)
+                    .font(.system(.caption, design: .rounded, weight: .semibold))
+                    .foregroundStyle(Theme.Color.textSecondary)
+            }
             CoachSongMap(song: song, currentTime: currentTime, duration: duration, onSeek: onSeek)
                 .frame(height: 64)
+            phraseList
+        }
+    }
+
+    private var phraseList: some View {
+        let current = song.phrase(at: currentTime)?.id
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(song.phrases) { phrase in
-                        row(phrase)
+                        row(phrase, isCurrent: phrase.id == current)
                     }
                     if let chanceRate {
                         Text(
@@ -136,7 +146,31 @@ struct CoachSongPage: View {
                     }
                 }
             }
+            .onChange(of: current) { _, id in
+                guard let id else { return }
+                withAnimation { proxy.scrollTo(id, anchor: .top) }
+            }
         }
+    }
+
+    /// Calls the phrase changes as the video plays: a countdown, then the
+    /// change itself in the colour of how the coach judged it.
+    private var cue: some View {
+        let changing = song.isPhraseChange(at: currentTime)
+        let current = song.phrase(at: currentTime)
+        let text: String
+        if changing, let current {
+            text = "\(current.kindLabel) now · \(current.verdict)"
+        } else if let counts = song.countsToNextPhrase(at: currentTime) {
+            text = current == nil ? "Song starts in \(counts)" : "Phrase change in \(counts)"
+        } else {
+            text = "Last phrase"
+        }
+        return Text(text)
+            .font(.system(.headline, design: .rounded, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(changing ? current?.tint ?? Theme.Color.textPrimary : Theme.Color.textPrimary)
+            .lineLimit(1)
     }
 
     private var headline: String {
@@ -150,7 +184,7 @@ struct CoachSongPage: View {
         .joined(separator: " · ")
     }
 
-    private func row(_ phrase: CoachSong.Phrase) -> some View {
+    private func row(_ phrase: CoachSong.Phrase, isCurrent: Bool) -> some View {
         Button { onPlay(phrase.time) } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
@@ -170,6 +204,10 @@ struct CoachSongPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(Theme.Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(isCurrent ? phrase.tint : .clear, lineWidth: 1.5)
+            )
         }
         .buttonStyle(.plain)
     }

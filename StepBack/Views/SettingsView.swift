@@ -49,12 +49,6 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    NavigationLink("Coach Feedback") { CoachFeedbackView() }
-                } footer: {
-                    Text("Notes from wcs-analyzer, shown on the clips they're about.")
-                }
-
-                Section {
                     Toggle("Keep local video copies", isOn: $keepLocalCopies)
                 } footer: {
                     Text(

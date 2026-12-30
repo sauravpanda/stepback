@@ -199,6 +199,7 @@
 		F5530818F299ECC11363DE3B /* ClipNeighborsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7671E959BF4EEE0C34242433 /* ClipNeighborsTests.swift */; };
 		F58E19E68A7F1A125A161C7A /* LibrarySummaryBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB5E8FA26D85855DF127E90C /* LibrarySummaryBar.swift */; };
 		F5AD807882926017DE222ADB /* PracticeView+Transport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B718E3BF7FDE24E0554896B /* PracticeView+Transport.swift */; };
+		F6D298E28B936574769BEEA0 /* CoachView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD1606016445A790E7D26A7D /* CoachView.swift */; };
 		F72BDEE7613F0AD45ED8BDD9 /* VideoFrameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53D3C2502C0576942B7E0368 /* VideoFrameTests.swift */; };
 		F7AD3FACE8B875F1C9DFA310 /* PhotosService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8F8476EAB523378C1F1E046 /* PhotosService.swift */; };
 		F8169C8C082033C60897DDF3 /* ThumbnailRegenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9902CC03852A3C3015F3F036 /* ThumbnailRegenerator.swift */; };
@@ -397,6 +398,7 @@
 		DBA079E681600CBBD8F06D94 /* MetronomeMixer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetronomeMixer.swift; sourceTree = "<group>"; };
 		DC767B668BF4436D24486127 /* PhraseAnchor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhraseAnchor.swift; sourceTree = "<group>"; };
 		DCC2435CA8183B2160DCC232 /* CoachPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachPanel.swift; sourceTree = "<group>"; };
+		DD1606016445A790E7D26A7D /* CoachView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachView.swift; sourceTree = "<group>"; };
 		DEEE13AB009A98D70B1226F6 /* PlaylistEditingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistEditingTests.swift; sourceTree = "<group>"; };
 		DF1378B35BF884A49966ACB0 /* ClipAudioLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipAudioLoader.swift; sourceTree = "<group>"; };
 		E10A199B92E3BD2AF5C1ABB6 /* GhostTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhostTestSupport.swift; sourceTree = "<group>"; };
@@ -463,6 +465,7 @@
 				DCC2435CA8183B2160DCC232 /* CoachPanel.swift */,
 				B23432C4AC2AACEBD0C09715 /* CoachReportViews.swift */,
 				A15C57322A46C1008578A842 /* CoachSongView.swift */,
+				DD1606016445A790E7D26A7D /* CoachView.swift */,
 				F6494B2BE377E47F8D38558F /* DrillHistoryView.swift */,
 				89049437E63D50C5452D5760 /* DrillUI.swift */,
 				E26C870E4A8D53F28186A25A /* EnergyStrip.swift */,
@@ -824,6 +827,7 @@
 				60CFBD348F953F652252E735 /* CoachSong.swift in Sources */,
 				11DFE82AD6BA07AFFFA33CED /* CoachSongView.swift in Sources */,
 				457061A4A816E0C9D767F7CB /* CoachVideoSync.swift in Sources */,
+				F6D298E28B936574769BEEA0 /* CoachView.swift in Sources */,
 				A126D36EEB2C8B0AAD6996F4 /* CountSubdivision.swift in Sources */,
 				5A44F19130DCC63B50A704D1 /* DrillHistoryView.swift in Sources */,
 				BCC449BF07A5F33CEF34E199 /* DrillProgress.swift in Sources */,

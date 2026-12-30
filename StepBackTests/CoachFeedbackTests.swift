@@ -194,6 +194,21 @@ final class CoachFeedbackTests: XCTestCase {
         XCTAssertEqual(song.phrases.map(\.verdict), ["Marked · stop · on time", "Not marked", "Couldn't see"])
     }
 
+    func testCountsDownToTheNextPhraseChange() {
+        // 120 BPM: a count is half a second.
+        let song = CoachSong(
+            bpm: 120, feel: nil, beats: [], energy: [], eights: [], phrases: [phrase(10, true), phrase(26, false)]
+        )
+        XCTAssertNil(song.phrase(at: 9))
+        XCTAssertEqual(song.countsToNextPhrase(at: 9), 2)
+        XCTAssertEqual(song.countsToNextPhrase(at: 9.9), 1)
+        XCTAssertEqual(song.countsToNextPhrase(at: 10), 32)
+        XCTAssertEqual(song.phrase(at: 10)?.time, 10)
+        XCTAssertTrue(song.isPhraseChange(at: 10.9))
+        XCTAssertFalse(song.isPhraseChange(at: 11.1))
+        XCTAssertNil(song.countsToNextPhrase(at: 30))
+    }
+
     // MARK: - Videos copied from a computer
 
     func testOnlyClipsWithoutAPhotosOriginalExistOnlyInApp() {
@@ -203,5 +218,23 @@ final class CoachFeedbackTests: XCTestCase {
         let copied = DanceClip(title: "", assetIdentifier: "")
         copied.originalFileName = "only.mov"
         XCTAssertTrue(copied.existsOnlyInApp)
+    }
+
+    // MARK: - Coach tab
+
+    func testReportsGroupByEventNewestFirstInDancedOrder() {
+        let events = CoachEvent.events(in: [
+            report("Semi song 1 · Spring Fling", recordedAt: [100]),
+            report("Final song 2 · Autumn Ball", recordedAt: [520]),
+            report("Final song 1 · Autumn Ball", recordedAt: [500])
+        ])
+        XCTAssertEqual(events.map(\.name), ["Autumn Ball", "Spring Fling"])
+        XCTAssertEqual(events[0].reports.map(\.titleParts.song), ["Final song 1", "Final song 2"])
+    }
+
+    func testTitleWithoutAnEventStandsAlone() {
+        let parts = report("Practice", recordedAt: [1]).titleParts
+        XCTAssertEqual(parts.song, "Practice")
+        XCTAssertEqual(parts.event, "Practice")
     }
 }

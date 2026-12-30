@@ -15,6 +15,9 @@ struct RootView: View {
             MetronomeView()
                 .listeningTabBarStyle()
                 .tabItem { Label("Metronome", systemImage: "metronome") }
+            CoachView()
+                .listeningTabBarStyle()
+                .tabItem { Label("Coach", systemImage: "text.bubble") }
         }
         .tint(Theme.Color.accent)
         .preferredColorScheme(.dark)

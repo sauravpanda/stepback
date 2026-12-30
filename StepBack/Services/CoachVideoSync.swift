@@ -34,6 +34,11 @@ struct CoachVideoSync {
     private var videosFolder: URL { folder.appendingPathComponent("Videos", isDirectory: true) }
 
     func run(keepLocalCopies: Bool, progress: (String) -> Void = { _ in }) async -> Outcome {
+        // iOS suspends the app when the screen locks, which would stop a
+        // long import partway.
+        let holder = UUID()
+        ScreenAwake.set(true, for: holder)
+        defer { ScreenAwake.set(false, for: holder) }
         var outcome = Outcome()
         progress("Looking in Photos…")
         let status = await PhotosService().requestAuthorization()
