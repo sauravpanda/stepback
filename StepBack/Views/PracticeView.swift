@@ -38,6 +38,8 @@ struct PracticeView: View {
     /// video's height on every clip for two actions most sessions never use.
     @AppStorage(SettingsKeys.showTrimTools) private var showTrimTools = false
     @StateObject private var poseCoordinator: PoseStreamCoordinator
+    @ObservedObject var coachFeedback = CoachFeedbackStore.shared
+    @State var coachPanelOpen = false
 
     init(
         clip: DanceClip,
@@ -355,7 +357,7 @@ extension PracticeView {
                 .ghostRecordingEntry(vm: vm, clip: clip)
 
                 if !controlsHidden {
-                    controls
+                    controlsOrCoach
                         // Slide down + fade so the controls feel anchored to
                         // the bottom edge; an opacity-only swap pops, and a
                         // height collapse without a translation reads as a
@@ -471,7 +473,7 @@ extension PracticeView {
 
     // MARK: - Controls
 
-    private var controls: some View {
+    var controls: some View {
         let downbeats = BeatGrid.downbeatIndices(
             beatTimes: clip.beatTimes,
             anchor: clip.firstDownbeatSeconds,
@@ -483,7 +485,13 @@ extension PracticeView {
             anchor: clip.firstDownbeatSeconds,
             beatsPerMeasure: clip.beatsPerMeasure
         )
+        let report = coachFeedback.report(for: clip)
         return VStack(spacing: 10) {
+            if let report {
+                CoachBar(moments: CoachFeedbackMatcher.moments(of: report, on: clip.coachTimeline)) {
+                    coachPanelOpen = true
+                }
+            }
             HStack {
                 BPMBadge(
                     bpm: clip.bpm,

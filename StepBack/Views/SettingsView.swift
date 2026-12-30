@@ -42,12 +42,18 @@ struct SettingsView: View {
     @State private var removeCopiesConfirmation = false
 
     private var clipsWithCopies: [DanceClip] {
-        clips.filter { $0.originalFileName != nil }
+        clips.filter { $0.originalFileName != nil && !$0.existsOnlyInApp }
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink("Coach Feedback") { CoachFeedbackView() }
+                } footer: {
+                    Text("Notes from wcs-analyzer, shown on the clips they're about.")
+                }
+
                 Section {
                     Toggle("Keep local video copies", isOn: $keepLocalCopies)
                 } footer: {

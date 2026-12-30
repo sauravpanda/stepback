@@ -15,6 +15,8 @@ struct LibraryCell: View {
     var onDelete: (() -> Void)?
     var onToggleFavorite: (() -> Void)?
 
+    @ObservedObject private var coachFeedback = CoachFeedbackStore.shared
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
@@ -33,6 +35,9 @@ struct LibraryCell: View {
                             }
                             if !clip.segments.isEmpty {
                                 patternsBadge
+                            }
+                            if coachFeedback.report(for: clip) != nil {
+                                coachBadge
                             }
                         }
                         Spacer()
@@ -118,6 +123,16 @@ struct LibraryCell: View {
             .frame(width: 22, height: 22)
             .background(Color.black.opacity(0.55), in: Circle())
             .accessibilityLabel("Favorite")
+    }
+
+    /// Marks a clip the coach has written about.
+    private var coachBadge: some View {
+        Image(systemName: "text.bubble.fill")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(Theme.Color.speedGreen)
+            .frame(width: 22, height: 22)
+            .background(Color.black.opacity(0.55), in: Circle())
+            .accessibilityLabel("Has coach notes")
     }
 
     private var selectionIndicator: some View {

@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct RootView: View {
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage(SettingsKeys.keepLocalCopies) private var keepLocalCopies = false
+
     var body: some View {
         TabView {
             LibraryView()
@@ -15,6 +18,13 @@ struct RootView: View {
         }
         .tint(Theme.Color.accent)
         .preferredColorScheme(.dark)
+        .task {
+            await CoachFeedbackStore.shared.loadIfNeeded()
+            if UserDefaults.standard.bool(forKey: CoachVideoSync.launchArgument) {
+                _ = await CoachVideoSync(modelContext: modelContext, store: .shared)
+                    .run(keepLocalCopies: keepLocalCopies)
+            }
+        }
     }
 }
 
