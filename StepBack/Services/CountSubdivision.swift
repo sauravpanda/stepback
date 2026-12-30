@@ -13,9 +13,14 @@ import Foundation
 /// a long step, then a short late "a" pulled toward the next beat. Its whole
 /// point is to stop the "a" drifting forward onto a straight "&". Which
 /// beats get that "a" is up to `SwingPhrasing`.
+///
+/// `pairedEighth` is the same triple danced straight: "1 & 2, 3 & 4", with
+/// the "&" exactly halfway and nothing between 2 and 3. It is always counted
+/// in twos; an "&" after every beat is what `eighth` is.
 enum CountSubdivision: String, CaseIterable, Identifiable {
     case quarter
     case eighth
+    case pairedEighth
     case swung
     case triplet
     case sixteenth
@@ -24,11 +29,17 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
         rawValue
     }
 
+    /// The counts to offer where the swing is phrased by `phrasing`. The
+    /// straight triple only belongs beside one counted in twos.
+    static func options(for phrasing: SwingPhrasing) -> [CountSubdivision] {
+        allCases.filter { $0 != .pairedEighth || phrasing == .pairs }
+    }
+
     /// Clicks per beat.
     var perBeat: Int {
         switch self {
         case .quarter: 1
-        case .eighth: 2
+        case .eighth, .pairedEighth: 2
         case .swung, .triplet: 3
         case .sixteenth: 4
         }
@@ -39,6 +50,7 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
         switch self {
         case .quarter: "1 2 3 4"
         case .eighth: "1 & 2 &"
+        case .pairedEighth: "1 & 2  3 & 4"
         case .swung: "1 (&) a 2"
         case .triplet: "1 trip let"
         case .sixteenth: "1 e & a"
@@ -52,7 +64,11 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
 
     /// The slot a triple step lands on between beats, if this count has one.
     var stepSlot: Int? {
-        self == .swung ? 2 : nil
+        switch self {
+        case .pairedEighth: 1
+        case .swung: 2
+        case .quarter, .eighth, .triplet, .sixteenth: nil
+        }
     }
 
     /// Menu label for a count phrased by `phrasing`.
@@ -68,7 +84,7 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
     func isAudible(slot: Int, beatsFromOne: Int, phrasing: SwingPhrasing) -> Bool {
         if slot == 0 { return true }
         if silentSlots.contains(slot) { return false }
-        guard self == .swung, phrasing == .pairs else { return true }
+        guard self == .pairedEighth || (self == .swung && phrasing == .pairs) else { return true }
         // An even distance from the 1 is an odd count: 1, 3, 5 or 7.
         return beatsFromOne.isMultiple(of: 2)
     }
@@ -79,7 +95,7 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
     func syllable(at slot: Int) -> String? {
         let names: [String] = switch self {
         case .quarter: []
-        case .eighth: ["&"]
+        case .eighth, .pairedEighth: ["&"]
         case .swung: ["&", "a"]
         case .triplet: ["trip", "let"]
         case .sixteenth: ["e", "&", "a"]
@@ -89,7 +105,8 @@ enum CountSubdivision: String, CaseIterable, Identifiable {
     }
 }
 
-/// Which beats the swung count subdivides. The other counts ignore it.
+/// Which beats the swung count subdivides. The other counts sound the same
+/// either way.
 enum SwingPhrasing {
     /// "1 a 2 a 3 a": an "a" after every beat.
     case everyBeat

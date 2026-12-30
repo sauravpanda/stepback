@@ -11,6 +11,7 @@ final class CountSubdivisionTests: XCTestCase {
     func testSlotCountsPerBeat() {
         XCTAssertEqual(CountSubdivision.quarter.perBeat, 1)
         XCTAssertEqual(CountSubdivision.eighth.perBeat, 2)
+        XCTAssertEqual(CountSubdivision.pairedEighth.perBeat, 2)
         XCTAssertEqual(CountSubdivision.swung.perBeat, 3)
         XCTAssertEqual(CountSubdivision.triplet.perBeat, 3)
         XCTAssertEqual(CountSubdivision.sixteenth.perBeat, 4)
@@ -18,10 +19,16 @@ final class CountSubdivisionTests: XCTestCase {
 
     func testOnlySwungHasASilentSlot() {
         XCTAssertEqual(CountSubdivision.swung.silentSlots, [1])
-        XCTAssertEqual(CountSubdivision.swung.stepSlot, 2)
         for other in CountSubdivision.allCases where other != .swung {
-            XCTAssertTrue(other.silentSlots.isEmpty, "\(other.rawValue) clicks every slot")
-            XCTAssertNil(other.stepSlot)
+            XCTAssertTrue(other.silentSlots.isEmpty, "\(other.rawValue) has no silent slot")
+        }
+    }
+
+    func testOnlyTheTriplesHaveAStepBetweenBeats() {
+        XCTAssertEqual(CountSubdivision.swung.stepSlot, 2)
+        XCTAssertEqual(CountSubdivision.pairedEighth.stepSlot, 1)
+        for other in CountSubdivision.allCases where ![.swung, .pairedEighth].contains(other) {
+            XCTAssertNil(other.stepSlot, other.rawValue)
         }
     }
 
@@ -280,5 +287,31 @@ final class CountSubdivisionTests: XCTestCase {
         XCTAssertEqual(plan.times, [0, 0.5, 1, 1.5, 2])
         XCTAssertEqual(plan.subdivisions, [1, 3])
         XCTAssertEqual(plan.downbeats, [0])
+    }
+}
+
+/// "1 & 2, 3 & 4": the triple step counted straight.
+final class StraightTripleCountTests: XCTestCase {
+
+    func testStraightTripleClicksTheAndHalfwayAfterOddCountsOnly() {
+        let plan = PhraseGrid.clickPlan(
+            beatTimes: (0...8).map(Double.init),
+            subdivision: .pairedEighth,
+            anchor: 0,
+            beatsPerMeasure: 8,
+            phrasing: .pairs
+        )
+        // 1 & 2, 3 & 4, 5 & 6, 7 & 8, 1.
+        XCTAssertEqual(plan.times, [0, 0.5, 1, 2, 2.5, 3, 4, 4.5, 5, 6, 6.5, 7, 8])
+        XCTAssertEqual(plan.subdivisions.map { plan.times[$0] }.sorted(), [0.5, 2.5, 4.5, 6.5])
+        XCTAssertEqual(plan.downbeats.map { plan.times[$0] }.sorted(), [0, 8])
+    }
+
+    func testStraightTripleIsOfferedOnlyBesideThePairedSwing() {
+        XCTAssertEqual(CountSubdivision.options(for: .pairs), CountSubdivision.allCases)
+        XCTAssertEqual(
+            CountSubdivision.options(for: .everyBeat), [.quarter, .eighth, .swung, .triplet, .sixteenth]
+        )
+        XCTAssertEqual(CountSubdivision.pairedEighth.label(.pairs), "1 & 2  3 & 4")
     }
 }

@@ -172,10 +172,21 @@ struct MetronomeView: View {
         .buttonStyle(.plain)
     }
 
+    private var hintText: String? {
+        switch subdivision {
+        case .swung:
+            "Count in twos: 1 & a 2, 3 & a 4. Step on every number and on the pink \"a\" — the \"&\" stays silent. Keep the \"a\" late, close to the next number."
+        case .pairedEighth:
+            "Count in twos: 1 & 2, 3 & 4. Step on every number and on the pink \"&\", exactly halfway between them. Nothing falls between 2 and 3."
+        case .quarter, .eighth, .triplet, .sixteenth:
+            nil
+        }
+    }
+
     @ViewBuilder
     private var hint: some View {
-        if subdivision == .swung {
-            Text("Count in twos: 1 & a 2, 3 & a 4. Step on every number and on the pink \"a\" — the \"&\" stays silent. Keep the \"a\" late, close to the next number.")
+        if let hintText {
+            Text(hintText)
                 .font(Theme.Font.caption)
                 .foregroundStyle(Theme.Color.textTertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)

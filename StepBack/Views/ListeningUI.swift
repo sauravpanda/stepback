@@ -183,8 +183,8 @@ struct CountLane: View {
                 label: isRevealed ? count.map(String.init) : nil
             )
         case .subdivision(let slot):
-            // The swung "a" is a step, drawn nearly as loud as a beat and
-            // in the accent: it's the thing this count exists to teach.
+            // The middle step of a triple, drawn nearly as loud as a beat
+            // and in the accent: it's what these counts exist to teach.
             if slot == subdivision.stepSlot {
                 return MarkStyle(
                     color: Theme.Color.accent,
@@ -508,7 +508,7 @@ struct SubdivisionMenu: View {
     var body: some View {
         Menu {
             Picker("Count", selection: binding) {
-                ForEach(CountSubdivision.allCases) { option in
+                ForEach(CountSubdivision.options(for: phrasing)) { option in
                     Text(option.label(phrasing)).tag(option)
                 }
             }
