@@ -42,7 +42,7 @@ struct SettingsView: View {
     @State private var removeCopiesConfirmation = false
 
     private var clipsWithCopies: [DanceClip] {
-        clips.filter { $0.originalFileName != nil }
+        clips.filter { $0.originalFileName != nil && !$0.existsOnlyInApp }
     }
 
     var body: some View {

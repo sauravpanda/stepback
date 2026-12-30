@@ -65,6 +65,12 @@ enum DeleteConfirmation: Identifiable {
     }
 
     var message: String {
-        "The video itself stays in Photos — only StepBack's reference to it is removed."
+        let clips: [DanceClip] = switch self {
+        case .single(let clip): [clip]
+        case .bulk(let clips): clips
+        }
+        return clips.contains(where: \.existsOnlyInApp)
+            ? "Videos copied from your computer are deleted for good. Any others stay in Photos."
+            : "The video itself stays in Photos — only StepBack's reference to it is removed."
     }
 }

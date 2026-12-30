@@ -41,7 +41,6 @@ struct LibraryView: View {
 
     private let columns = [GridItem(.adaptive(minimum: 160), spacing: 12)]
     private let photosService: PhotosServicing = PhotosService()
-    private let originalImporter = OriginalImportService()
 
     var body: some View {
         NavigationStack {
@@ -433,37 +432,8 @@ extension LibraryView {
         guard let identifier = item.itemIdentifier else {
             throw LibraryError.missingAssetIdentifier
         }
-        if clipExists(withAssetIdentifier: identifier) {
-            return
-        }
-        let urlAsset = try await photosService.resolveAVAsset(for: identifier)
-        let duration = try await urlAsset.load(.duration).seconds
-        let thumbnail = try? await photosService.generateThumbnail(for: urlAsset)
-        let title = defaultTitle(for: urlAsset, identifier: identifier)
-        let creationDate = creationDate(for: identifier) ?? Date()
-
-        // Optionally own the bytes so segments / beat data survive the user
-        // deleting the original from Photos. `try?` because failure is
-        // non-fatal: we still import with the PHAsset reference rather than
-        // blocking the user.
-        let originalFileName = keepLocalCopies
-            ? try? await originalImporter.importCopy(of: urlAsset)
-            : nil
-
-        let clipID = UUID()
-        let unsavedThumbnail = await ThumbnailStore.shared.save(thumbnail, for: clipID)
-        let clip = DanceClip(
-            id: clipID,
-            title: title,
-            assetIdentifier: identifier,
-            dateAdded: creationDate,
-            thumbnailData: unsavedThumbnail,
-            durationSeconds: duration.isFinite ? duration : 0
-        )
-        clip.originalFileName = originalFileName
-        clip.cloudAssetIdentifier = photosService.cloudIdentifier(forLocalIdentifier: identifier)
-        modelContext.insert(clip)
-        try modelContext.save()
+        try await ClipImporter(modelContext: modelContext, photosService: photosService)
+            .importAsset(identifier: identifier, keepLocalCopy: keepLocalCopies)
     }
 
     /// Fills in `cloudAssetIdentifier` for clips imported before the field
@@ -471,7 +441,7 @@ extension LibraryView {
     /// library appearance; the loop is a no-op when everything is mapped.
     private func backfillCloudIdentifiers() {
         var changed = false
-        for clip in clips where clip.cloudAssetIdentifier == nil {
+        for clip in clips where clip.cloudAssetIdentifier == nil && !clip.assetIdentifier.isEmpty {
             if let cloudID = photosService.cloudIdentifier(forLocalIdentifier: clip.assetIdentifier) {
                 clip.cloudAssetIdentifier = cloudID
                 changed = true
@@ -480,26 +450,6 @@ extension LibraryView {
         if changed {
             try? modelContext.save()
         }
-    }
-
-    private func clipExists(withAssetIdentifier identifier: String) -> Bool {
-        let descriptor = FetchDescriptor<DanceClip>(
-            predicate: #Predicate { $0.assetIdentifier == identifier }
-        )
-        return (try? modelContext.fetchCount(descriptor)) ?? 0 > 0
-    }
-
-    private func creationDate(for assetIdentifier: String) -> Date? {
-        let result = PHAsset.fetchAssets(withLocalIdentifiers: [assetIdentifier], options: nil)
-        return result.firstObject?.creationDate
-    }
-
-    private func defaultTitle(for asset: AVURLAsset, identifier: String) -> String {
-        let name = asset.url.deletingPathExtension().lastPathComponent
-        if !name.isEmpty, name.lowercased() != "videoclip" {
-            return name
-        }
-        return "Clip \(identifier.prefix(6))"
     }
 
     // MARK: - Delete
